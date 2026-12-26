@@ -12,6 +12,10 @@ Tres bateas, un barco y dieciocho meses en la ría de Vigo. Juego 3D de navegado
 | :-: | :-: | :-: |
 | ![Tu barco](docs/capturas/tu-barco.jpg) | ![En el móvil](docs/capturas/movil.jpg) | ![Tarjeta](docs/capturas/tarjeta.jpg) |
 
+| Marea roja | Temporal |
+| :-: | :-: |
+| ![Marea roja](docs/capturas/marea-roja.jpg) | ![Temporal](docs/capturas/temporal.jpg) |
+
 | Final de campaña | Las banderas |
 | :-: | :-: |
 | ![Final](docs/capturas/final.jpg) | ![Banderas](docs/capturas/banderas.jpg) |
@@ -37,7 +41,6 @@ Siembra, desdobla, cosecha y vende. Obdulia te lo va contando, y siempre hay un 
 - Hay 42 banderas para el barco: las de las comunidades, Ceuta y Melilla, y veintiuna frikis. Once se ganan jugando.
 - **El año pasa.** La campaña va de marzo a agosto del año siguiente, y cada mes tiene su día y su noche. Verano, San Xoán, verbenas, orballo y Navidad son decorado: no cambian precios, mareas ni navegación.
 - **Tres volúmenes** en Opciones: efectos, mar y motor, y la ría (puerto, campanas, lluvia, grillos).
-- **El fin del mapa** es niebla: la corriente frena el barco y lo trae de vuelta, con el reloj en marcha. Dentro no hay nada. Casi nada.
 - La campaña se guarda sola en el navegador donde juegas, con un aviso pequeño cada vez. Para irte, «Guardar y salir» en la pausa; para volver, «Continuar» en la portada. Si sales a media tarea, vuelves a justo antes de empezarla.
 - **Compartir** está en la pausa, en puerto y en el resumen final: X, WhatsApp, LinkedIn, descargar la imagen o copiar el enlace. El juego nunca publica nada: abre la red con el texto puesto y decides tú.
 - **Reto:** desde Compartir sale un enlace para jugar la misma campaña, con los mismos precios, mareas, temporales y encargos de vecinas, navegues por donde navegues. No hay servidor, así que nadie certifica el resultado: es entre amigos.
@@ -85,5 +88,6 @@ Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y la
 ## Créditos
 
 - Costa y posición de villas y aldeas: © los colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con licencia ODbL. Posiciones de polígonos y bateas, orientativas.
-- [Three.js](https://threejs.org) (MIT) y la letra [Overpass](https://overpassfont.org) (OFL).
+- [Three.js](https://threejs.org) (MIT) y la letra [Overpass](https://overpassfont.org) (OFL). Textos completos en [licencias.txt](public/licencias.txt).
+- Banderas autonómicas: Wikimedia Commons, con autoría y licencia de cada una en [fuentes](docs/fuentes.md#banderas) y en los créditos del juego.
 - Sin relación con el Consello Regulador, la Xunta ni el Intecmar.

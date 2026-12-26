@@ -28,7 +28,7 @@ El pulido de diciembre de 2026 arregló lo que se notaba jugando: contratos con 
 
 ## Sin probar en aparato de verdad
 
-- iPhone y Android reales: tacto, zonas seguras, teclado al escribir el nombre, temperatura y fps. WebKit y Firefox se han probado con Playwright, que no sustituye a un iPhone.
+- iPhone y Android reales: tacto, zonas seguras, teclado al escribir el nombre, temperatura y fps. WebKit y Firefox se han probado con Playwright, que no sustituye a un iPhone. Firefox sólo arranca ahí con carpeta de usuario y temporal propias (`HOME`, `CFFIXED_USER_HOME` y `TMPDIR`): es cosa del entorno, no del juego.
 - El menú nativo de compartir: sólo existe en páginas https.
 - El sonido, con oído crítico.
 - Lector de pantalla, y gente que no conozca el juego.
