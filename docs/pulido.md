@@ -1,6 +1,6 @@
 # Pulido pendiente
 
-Flojo pero no urgente, para la ronda final. Lo que ya está decidido para la fase 3 (relieve, sonido, Caderno, móvil) no se repite aquí.
+Flojo pero no urgente, para la ronda final. 
 
 ## Reglas y equilibrio
 
@@ -16,11 +16,21 @@ Flojo pero no urgente, para la ronda final. Lo que ya está decidido para la fas
 
 - Los avisos emergentes se amontonan cuando coinciden contrato, temporal y marea.
 - Las etiquetas de tus bateas se hacen largas cuando el polígono está cerrado.
-- En pantalla estrecha los avisos emergentes tapan el panel de la izquierda.
 - En mala mar las marcas se mueven; el mar ya va revuelto, pero bajo el agua no se nota.
-- El temporal ya se ve; le falta el sonido (3B).
 
 ## Técnica
 
-- El paquete pasa de 500 kB sin comprimir (172 kB comprimido); casi todo es Three.js.
+- El paquete pasa de 500 kB sin comprimir (204 kB comprimido); casi todo es Three.js.
 - El piloto del navegador a ×8 gana menos que los bots en consola, porque decide menos veces por segundo. Sirve para comprobar que todo funciona, no para medir equilibrio.
+
+## Sin probar en aparato de verdad
+
+- iPhone (Safari) y Android reales: tacto, zonas seguras, teclado al escribir el nombre, temperatura y fps.
+- El menú nativo de compartir: sólo existe en páginas https, así que hay que mirarlo ya publicado.
+- El sonido está medido (suena, no satura, se recuerda), pero nadie lo ha escuchado con oído crítico.
+- Safari y Firefox de escritorio.
+
+## Retos
+
+- El resultado que viaja en el enlace no se puede certificar sin servidor.
+- Los encargos con prisa dependen de dónde esté el barco: la semilla fija precios, mareas, temporales y ofertas, pero los encargos de vecinas pueden variar.

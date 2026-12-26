@@ -136,7 +136,7 @@ a{color:#0a5f68}
 #tools button{width:46px;height:46px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0b2b3344;padding:11px;line-height:0}
 #tools svg{fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;width:100%;height:100%}
 #leave{display:none}
-.touch #leave:not([hidden]){display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--b) + 116px);height:46px;padding:2px 22px 0;border:0;border-radius:23px;background:#fff;font-weight:800;pointer-events:auto;box-shadow:0 2px 8px #0b2b3344}
+.touch #leave:not([hidden]){display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--b) + 142px);height:46px;padding:2px 22px 0;border:0;border-radius:23px;background:#fff;font-weight:800;pointer-events:auto;box-shadow:0 2px 8px #0b2b3344}
 .busy #stickzone,.busy #act,.busy #tools,.working #stickzone,.working #act,.working #tools,.busy #leave{display:none!important}
 .touch #task{bottom:calc(var(--b) + 8px);padding:12px 14px}
 .touch #track{height:64px}.touch #track .knot{top:17px;width:30px;height:30px;margin-left:-15px}.touch #track .line{width:32px;margin-left:-16px}.touch #track .rope{top:24px;bottom:24px}

@@ -1,0 +1,77 @@
+# Bateas
+
+Tres bateas, un barco y dieciocho meses en la ría de Vigo. Juego 3D de navegador, en español y con retranca. Una campaña dura unos 15 minutos.
+
+![Portada](docs/capturas/portada.jpg)
+
+| Navegar | Cosechar |
+| :-: | :-: |
+| ![Navegar](docs/capturas/navegar.jpg) | ![Cosechar](docs/capturas/cosechar.jpg) |
+
+| Tu barco | En el móvil | Tarjeta para compartir |
+| :-: | :-: | :-: |
+| ![Tu barco](docs/capturas/tu-barco.jpg) | ![En el móvil](docs/capturas/movil.jpg) | ![Tarjeta](docs/capturas/tarjeta.jpg) |
+
+> **Datos inventados.** Mareas rojas, cierres, precios y contratos son del juego. No sirve para saber si una zona está abierta. Lo que sí es real está en el Caderno, con su fuente.
+
+## Cómo se juega
+
+Siembra, desdobla, cosecha y vende. Obdulia te lo va contando, y siempre hay un objetivo a la vista.
+
+| | Ordenador | Móvil |
+| :-- | :-- | :-- |
+| Navegar | WASD o flechas | Joystick: apoya el dedo abajo a la izquierda |
+| Amarrar y trabajar | Espacio | Botón amarillo; en las tareas, toca donde quieras |
+| Bodega | B | Botón de la caja |
+| Pausa | P | Botón de pausa |
+| Sonido | M, o en la pausa | En la pausa |
+| Menús | Flechas y Espacio, números o ratón | Toca |
+
+- El reloj se para en puerto, al amarrar y mientras habla Obdulia.
+- La campaña se guarda sola en el navegador donde juegas. Si sales a media tarea, vuelves a justo antes de empezarla.
+- **Reto:** desde Compartir sale un enlace para jugar la misma campaña, con los mismos precios, mareas y temporales; los encargos de las vecinas pueden variar según por dónde andes. No hay servidor, así que nadie certifica el resultado: es entre amigos.
+
+## Arrancarlo
+
+Hace falta Node 22.12 o posterior.
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Desde el teléfono, en la misma wifi:
+
+```sh
+npm run movil      # abre en el teléfono la dirección «Network» que salga
+```
+
+Por wifi la página va sin https, así que el menú de compartir del teléfono no aparece: quedan descargar la imagen y copiar el enlace.
+
+| Orden | Para qué |
+| :-- | :-- |
+| `npm test` | Pruebas de reglas, guardado, retos y Caderno |
+| `npm run build` | Comprueba tipos y compila en `dist` |
+| `npm run preview` | Sirve `dist` con las mismas cabeceras que Vercel |
+| `npm run bots` | Compara cinco estrategias en 200 partidas |
+
+Con `?seed=7` en la dirección se juega siempre la misma campaña. En desarrollo, o con `?debug`, la T acelera el tiempo; así no hay récord ni reto.
+
+## Publicarlo en Vercel
+
+Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y las cabeceras de seguridad. No necesita variables: la imagen de vista previa usa el dominio de producción que da Vercel al compilar. En otro alojamiento, `SITIO=https://tu-dominio npm run build`.
+
+## Por dentro
+
+- `src/sim`: las reglas, sin pantalla ni 3D. Con la misma semilla y las mismas órdenes sale siempre lo mismo.
+- `src/render`: la ría, el barco y la escena submarina, con Three.js.
+- `src/ui`: paneles, menús, textos, Caderno y tarjetas.
+- `src/config.ts`: todos los números de equilibrio.
+- `src/version.ts`: versión de las reglas. Si cambian, hay que subirla para que los retos y guardados antiguos avisen; un test lo recuerda.
+- `docs`: [fuentes](docs/fuentes.md), [números de equilibrio](docs/numeros.md) y [pendientes](docs/pulido.md).
+
+## Créditos
+
+- Costa: © los colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con licencia ODbL. Posiciones de polígonos y bateas, orientativas.
+- [Three.js](https://threejs.org) (MIT) y la letra [Overpass](https://overpassfont.org) (OFL).
+- Sin relación con el Consello Regulador, la Xunta ni el Intecmar.
