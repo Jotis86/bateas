@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Bateas de la ría de Vigo</title>
+<meta name="claude:search" content="Maqueta 3D interactiva de la ría de Vigo con sus polígonos de bateas de mejillón, abiertos o cerrados. Se gira el mapa, se toca un polígono para ver su estado, se simula un episodio de marea roja día a día y se baja bajo el agua a ver crecer el mejillón en las cuerdas. Mapa de mar turquesa y montes verdes.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#0b2b33;--paper:#fff;--sea:#0e7c86;--open:#12805a;--shut:#c62a1c;--soft:#e3f1f1}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#cdeaf0;color:var(--ink);font:16px/1.45 Overpass,"Segoe UI",sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #ffb000;outline-offset:2px}
+#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#stage{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pl,.zn{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
+.pl{font-weight:600;font-size:14px;color:#0b2b33;text-shadow:0 0 4px #fff,0 0 4px #fff,0 0 8px #fff}
+.zn{pointer-events:auto;border:0;border-radius:20px;background:#fff;padding:5px 10px 3px;font-size:13px;font-weight:600;box-shadow:0 2px 6px #0b2b3355}
+.zn i,#list i{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--open);margin-right:6px}
+.shut i{background:var(--shut)!important;border-radius:2px!important}
+.zn.on{background:var(--ink);color:#fff}
+#panel{background:var(--paper);padding:24px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
+h2{font-size:21px;line-height:1.15;margin:0;font-weight:800}
+p{margin:0}
+#tabs{display:flex;gap:4px;background:var(--soft);border-radius:12px;padding:4px}
+#tabs button{flex:1;border:0;background:none;border-radius:9px;min-height:44px;padding:4px 6px;font-weight:600;font-size:14px;line-height:1.15}
+#tabs [aria-pressed=true]{background:var(--ink);color:#fff}
+#big{font-size:19px;font-weight:600;line-height:1.3}
+#card{background:var(--soft);border-radius:12px;padding:14px 16px}
+#card .st{font-weight:800;color:var(--open)}#card.shut .st{color:var(--shut)}
+#sl label{display:flex;justify-content:space-between;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--sea);margin:0}
+.act{border:0;background:var(--sea);color:#fff;border-radius:10px;min-height:44px;padding:8px 16px;font-weight:600}
+#list{flex:none;display:flex;flex-wrap:wrap;gap:6px}
+#list button{border:1px solid #b9d5d6;background:#fff;border-radius:22px;min-height:44px;padding:4px 13px;font-size:14px;font-weight:600}
+#list .on{background:var(--ink);color:#fff;border-color:var(--ink)}
+small{font-size:13px;line-height:1.45;color:#3c5960;display:block}
+[hidden]{display:none!important}
+@media(max-width:760px){
+#app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+#panel{padding:14px 16px;gap:10px;max-height:50vh}
+h1{font-size:25px}#big{font-size:16px}
+#list{flex-wrap:nowrap;overflow-x:auto;padding:3px}#list button{flex:none}
+.zn{padding:5px;font-size:0;line-height:0}.zn i{margin:0}.zn.on{font-size:13px;line-height:1.45;padding:5px 10px 3px}.zn.on i{margin-right:6px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="app">
+<div id="stage"><canvas id="c" aria-label="Maqueta 3D de la ría de Vigo"></canvas><div id="labels"></div></div>
+<main id="panel">
+<h1 id="h">¿Hay mejillón hoy?</h1>
+<div id="tabs"><button id="t0" aria-pressed="true">Hoy</button><button id="t1" aria-pressed="false">Simular marea roja</button><button id="t2" aria-pressed="false">Bajo la batea</button></div>
+<p id="big" aria-live="polite"></p>
+<div id="sl" hidden><label for="r"><span id="rl"></span><span id="rv"></span></label><input id="r" type="range"><button class="act" id="play">Reproducir</button></div>
+<div id="card"></div>
+<div id="list"></div>
+<small id="note"></small>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// Costa: @geo-maps/earth-lands-100m (OpenStreetMap). [lon,lat]
+const LAND=[[[-8.9008,42.1122],[-8.8846,42.1135],[-8.8802,42.1106],[-8.8743,42.1156],[-8.8684,42.115],[-8.8632,42.1209],[-8.8521,42.1227],[-8.8515,42.1282],[-8.8425,42.1246],[-8.8466,42.125],[-8.8496,42.1208],[-8.8345,42.1125],[-8.8255,42.1153],[-8.8221,42.1199],[-8.8225,42.1124],[-8.8141,42.1156],[-8.8085,42.111],[-8.7995,42.1137],[-8.8142,42.1163],[-8.8185,42.1219],[-8.8252,42.1197],[-8.8274,42.1232],[-8.8189,42.1324],[-8.8206,42.1419],[-8.8259,42.1418],[-8.8288,42.1477],[-8.8486,42.1493],[-8.8502,42.1566],[-8.8381,42.1584],[-8.8314,42.1535],[-8.8228,42.1571],[-8.8118,42.1817],[-8.8158,42.1875],[-8.7833,42.2017],[-8.777,42.2097],[-8.7753,42.2223],[-8.7684,42.2257],[-8.7593,42.2233],[-8.7543,42.226],[-8.7608,42.2259],[-8.7626,42.2313],[-8.7412,42.2345],[-8.7435,42.2307],[-8.751,42.2312],[-8.7531,42.2295],[-8.751,42.2255],[-8.7406,42.2265],[-8.7349,42.2322],[-8.7336,42.2374],[-8.7377,42.2346],[-8.7337,42.2407],[-8.7316,42.237],[-8.728,42.24],[-8.7314,42.2402],[-8.7245,42.2439],[-8.7278,42.2412],[-8.7176,42.241],[-8.717,42.2438],[-8.7114,42.2418],[-8.7101,42.2506],[-8.7057,42.2512],[-8.7071,42.2517],[-8.7079,42.2585],[-8.7057,42.2554],[-8.7019,42.2602],[-8.6953,42.2615],[-8.694,42.2575],[-8.6867,42.2592],[-8.6764,42.2648],[-8.6685,42.2795],[-8.647,42.2903],[-8.6305,42.2849],[-8.6267,42.2884],[-8.6227,42.2871],[-8.6243,42.2904],[-8.6221,42.2868],[-8.6108,42.2874],[-8.6211,42.2906],[-8.6141,42.2988],[-8.6239,42.3101],[-8.619,42.3122],[-8.6165,42.3226],[-8.6115,42.3267],[-8.6161,42.3301],[-8.6118,42.3367],[-8.6159,42.3405],[-8.6114,42.3453],[-8.6022,42.3425],[-8.5991,42.3455],[-8.5936,42.3441],[-8.5901,42.3465],[-8.5846,42.3424],[-8.5811,42.3456],[-8.5784,42.343],[-8.5743,42.3436],[-8.5808,42.346],[-8.5843,42.3429],[-8.5894,42.3472],[-8.6133,42.3463],[-8.6174,42.3495],[-8.6261,42.3459],[-8.6299,42.3544],[-8.6339,42.354],[-8.6357,42.3423],[-8.645,42.3386],[-8.6374,42.3335],[-8.6361,42.3264],[-8.6462,42.3248],[-8.6486,42.3181],[-8.656,42.3199],[-8.6618,42.3123],[-8.6517,42.2979],[-8.6586,42.2915],[-8.6771,42.2904],[-8.6894,42.28],[-8.6958,42.2789],[-8.7011,42.2822],[-8.7021,42.2791],[-8.7123,42.2756],[-8.7181,42.2891],[-8.7191,42.2813],[-8.7212,42.2849],[-8.7313,42.2868],[-8.7355,42.2734],[-8.7403,42.272],[-8.7374,42.2711],[-8.7514,42.2679],[-8.7656,42.2579],[-8.7735,42.2625],[-8.7839,42.2629],[-8.7851,42.2587],[-8.7803,42.2602],[-8.786,42.2584],[-8.7872,42.2485],[-8.7925,42.2465],[-8.7951,42.2501],[-8.8042,42.2509],[-8.8125,42.2595],[-8.8243,42.2513],[-8.8312,42.2513],[-8.8356,42.2574],[-8.8564,42.2618],[-8.8633,42.2462],[-8.8668,42.2513],[-8.8728,42.2499],[-8.8628,42.2688],[-8.8645,42.2783],[-8.8558,42.3098],[-8.8473,42.2926],[-8.8377,42.291],[-8.8316,42.2784],[-8.8225,42.2752],[-8.8171,42.279],[-8.823,42.2825],[-8.8199,42.2908],[-8.8241,42.2974],[-8.8175,42.3064],[-8.8183,42.3134],[-8.8238,42.3138],[-8.8269,42.3209],[-8.8265,42.3334],[-8.8328,42.3328],[-8.8376,42.3399],[-8.8332,42.3419],[-8.8255,42.3414],[-8.8208,42.3374],[-8.8002,42.3385],[-8.8001,42.3322],[-8.7922,42.3271],[-8.7715,42.3322],[-8.7628,42.3395],[-8.7534,42.3412],[-8.7456,42.3659],[-8.7406,42.3679],[-8.7368,42.3767],[-8.7355,42.3739],[-8.7296,42.3759],[-8.72786,42.38],[-8.56,42.38],[-8.56,42.1],[-8.89712,42.1],[-8.9008,42.1122]],[[-8.9473,42.3662],[-8.9444,42.3688],[-8.9396,42.3669],[-8.9387,42.3708],[-8.94543,42.38],[-8.93017,42.38],[-8.9312,42.3771],[-8.9364,42.3573],[-8.9444,42.3552],[-8.9473,42.3662]],[[-8.9032,42.2435],[-8.901,42.2315],[-8.8955,42.2271],[-8.9017,42.2252],[-8.8991,42.2172],[-8.9137,42.2116],[-8.9168,42.2174],[-8.9091,42.2185],[-8.9094,42.2232],[-8.9066,42.225],[-8.9042,42.2218],[-8.903,42.2248],[-8.9093,42.2323],[-8.9067,42.238],[-8.9182,42.2509],[-8.912,42.2506],[-8.9032,42.2435]],[[-8.9104,42.2066],[-8.9075,42.2067],[-8.903,42.2006],[-8.8919,42.1964],[-8.8895,42.1912],[-8.8983,42.1944],[-8.907,42.1913],[-8.9126,42.1956],[-8.9094,42.1982],[-8.9104,42.2066]],[[-8.9363,42.3433],[-8.9382,42.3471],[-8.9358,42.3494],[-8.9325,42.3461],[-8.9363,42.3433]]];
+// Estado real leído de la API del Intecmar el 24-12-2026, dato de las 08:49.
+// lon, lat, giro, columnas y filas son orientativos: la API no da coordenadas.
+const Z=[
+['VIG-I.1','Cangas F','2026-11-27',-8.842,42.2405,.1,5,3],
+['VIG-I.2','Cangas G','2026-11-27',-8.817,42.2415,0,5,3],
+['VIG-I.3','Cangas H','2026-11-25',-8.795,42.235,0,5,3],
+['VIG-II.1','Cangas C','2026-12-12',-8.774,42.2535,0,5,4],
+['VIG-II.2','Cangas D','2026-12-05',-8.752,42.2565,.3,5,4],
+['VIG-III.1','Cangas E','2026-12-10',-8.7285,42.2705,.35,5,4],
+['VIG-III.2','Redondela A','2026-12-08',-8.706,42.2705,.1,4,4],
+['VIG-IV.1','Redondela B','2026-11-21',-8.684,42.2805,.35,5,2],
+['VIG-IV.2','Redondela C','2026-06-04',-8.645,42.298,.6,4,3],
+['VIG-V.1.1','Redondela D','2026-11-24',-8.643,42.3135,.2,5,4],
+['VIG-V.1.2','Redondela E','2026-12-08',-8.626,42.328,1.4,5,4],
+['VIG-V.2','Vigo A','2026-12-12',-8.697,42.2625,.3,4,2]
+].map(([code,name,since,lon,lat,rot,nx,nz])=>({code,name,since,lon,lat,rot,nx,nz,shut:false}));
+const X=l=>(l+8.76)*82.4,Y=l=>-(l-42.25)*111.3,$=i=>document.getElementById(i);
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,narrow=()=>innerWidth<=760;
+const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const fecha=s=>{const[,m,d]=s.split('-');return +d+' de '+MES[m-1]};
+let mode=0,sel=null,day=0,month=10,playing=false;
+
+// --- Episodio simulado: un frente entra por la boca de la ría y luego se retira
+const N=40,ss=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
+const front=d=>-17+31*ss(1,17,d)-31*ss(22,37,d);
+for(const z of Z){z.x=X(z.lon);z.z=Y(z.lat);z.from=99;z.to=99;
+ for(let d=0;d<=N;d++)if(front(d)>z.x-.5&&z.from===99)z.from=d;
+ for(let d=22;d<=N;d++)if(front(d)<z.x-.5){z.to=Math.min(N,d+3);break}}
+
+const g=new Set(),cv=$('c');let world=null;
+function setup(){
+const T=THREE,R=new T.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.shadowMap.autoUpdate=false;R.shadowMap.needsUpdate=true;
+const rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(77);
+const S=new T.Scene();S.background=new T.Color('#cdeaf0');S.fog=new T.Fog('#cdeaf0',45,85);
+S.add(new T.HemisphereLight('#ffffff','#7fa58c',.62));
+const sun=new T.DirectionalLight('#fff1d6',.75);sun.position.set(-16,20,14);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.001;sun.shadow.normalBias=.05;
+Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,far:70});S.add(sun);
+
+// geometría de costa
+const P=LAND.map(p=>p.map(([a,b])=>[X(a),Y(b)])),W=X(-8.97),E=X(-8.56),Nn=Y(42.38),So=Y(42.10);
+const seg=[];for(const p of P)for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],e=.02;
+ if((Math.abs(a[0]-E)<e&&Math.abs(b[0]-E)<e)||(Math.abs(a[1]-Nn)<e&&Math.abs(b[1]-Nn)<e)||(Math.abs(a[1]-So)<e&&Math.abs(b[1]-So)<e))continue;seg.push([...a,...b])}
+const inland=(x,y)=>{let c=false;for(const p of P)for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,b]=p[i],[q,r]=p[j];if((b>y)!==(r>y)&&x<(q-a)*(y-b)/(r-b)+a)c=!c}return c};
+const dist=(x,y)=>{let m=1e9;for(const[a,b,c,d]of seg){const u=c-a,v=d-b,t=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/(u*u+v*v||1))),e=a+t*u-x,f=b+t*v-y,q=e*e+f*f;if(q<m)m=q}return Math.sqrt(m)};
+const noise=(x,y)=>.5+.22*Math.sin(x*.9+1.3*Math.sin(y*.5))+.2*Math.sin(y*1.1+1.7*Math.sin(x*.45))+.1*Math.sin(x*2.3+y*1.9);
+const hill=(x,y)=>{const d=dist(x,y);return .1+ss(.25,3.6,d)*(.25+1.7*noise(x,y))+ss(.1,1,d)*.1};
+
+// base, mar con profundidad por distancia a la costa
+const cx=(W+E)/2,cz=(Nn+So)/2,w=E-W,h=So-Nn;
+const base=new T.Mesh(new T.BoxGeometry(w,1.4,h),new T.MeshLambertMaterial({color:'#0a5963'}));base.position.set(cx,-.72,cz);S.add(base);
+const sg=new T.PlaneGeometry(w,h,130,120);sg.rotateX(-Math.PI/2);sg.translate(cx,0,cz);
+{const a=sg.attributes.position,d=new Float32Array(a.count);for(let i=0;i<a.count;i++)d[i]=dist(a.getX(i),a.getZ(i));sg.setAttribute('d',new T.BufferAttribute(d,1))}
+const seaU={t:{value:0},f:{value:-99}};
+const sea=new T.Mesh(sg,new T.ShaderMaterial({uniforms:seaU,vertexShader:'attribute float d;varying float D;varying vec2 p;void main(){D=d;p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:`uniform float t,f;varying float D;varying vec2 p;
+float n(vec2 q){return sin(q.x*1.7+sin(q.y*1.3+t*.3))*sin(q.y*1.9+sin(q.x*1.1-t*.25));}
+void main(){vec3 c=mix(vec3(.36,.78,.76),vec3(.07,.55,.60),smoothstep(0.,.9,D));c=mix(c,vec3(.03,.39,.47),smoothstep(.8,5.,D));
+float s=sin(p.x*5.+p.y*8.+t*1.1+2.*n(p*.8))*n(p*2.3+t*.1);c+=.10*smoothstep(.55,.95,s);
+c=mix(c,vec3(.9,.98,.96),.55*(1.-smoothstep(.03,.10,D+.03*sin(t*.9+p.x*3.))));
+float e=p.x+1.1*n(p*.55)+.5*n(p*1.7+4.);float b=1.-smoothstep(f-2.2,f+.4,e);
+c=mix(c,mix(vec3(.62,.16,.09),vec3(.80,.32,.14),.5+.5*n(p*1.4+t*.12)),b*.82);gl_FragColor=vec4(c,1.);}`}));
+sea.position.y=.002;S.add(sea);
+
+// tierra: borde nítido extruido + montes
+for(const p of P){const s=new T.Shape(p.map(([a,b])=>new T.Vector2(a,-b)));const m=new T.Mesh(new T.ExtrudeGeometry(s,{depth:.11,bevelEnabled:false}),[new T.MeshLambertMaterial({color:'#8fb573'}),new T.MeshLambertMaterial({color:'#dcc9a0'})]);m.rotation.x=-Math.PI/2;m.receiveShadow=true;S.add(m)}
+{const gx=150,gz=140,G=new T.PlaneGeometry(w,h,gx,gz);G.rotateX(-Math.PI/2);G.translate(cx,0,cz);const a=G.attributes.position;
+for(let i=0;i<a.count;i++){const x=a.getX(i),z=a.getZ(i);a.setY(i,inland(Math.min(E-.05,Math.max(W+.05,x)),Math.min(So-.05,Math.max(Nn+.05,z)))?hill(x,z)-.02:-.5)}
+const F=G.toNonIndexed(),q=F.attributes.position,col=new Float32Array(q.count*3),A=['#8fb573','#7ba765','#62935a','#4d7f52','#7d9270'].map(c=>new T.Color(c));
+for(let i=0;i<q.count;i+=3){const y=(q.getY(i)+q.getY(i+1)+q.getY(i+2))/3,c=A[Math.max(0,Math.min(4,Math.floor(y/.42)))].clone().offsetHSL(0,0,(rnd()-.5)*.025);for(let k=0;k<3;k++)c.toArray(col,(i+k)*3)}
+F.setAttribute('color',new T.BufferAttribute(col,3));F.computeVertexNormals();const m=new T.Mesh(F,new T.MeshLambertMaterial({vertexColors:true}));m.castShadow=m.receiveShadow=true;S.add(m)}
+
+// villas
+{const V=[[-8.722,42.233,260,1.5,.42],[-8.745,42.216,90,1.2,.25],[-8.784,42.266,55,.6,.18],[-8.739,42.284,45,.6,.16],[-8.609,42.284,35,.5,.16],[-8.85,42.117,35,.6,.15],[-8.69,42.25,50,.7,.2]],B=[];
+for(const[a,b,n,r,H]of V)for(let i=0;i<n;i++){const u=rnd()*6.283,q=r*Math.sqrt(rnd()),x=X(a)+q*Math.cos(u),z=Y(b)+q*Math.sin(u);if(inland(x,z)&&dist(x,z)>.1)B.push([x,z,H*(.35+rnd()*.9)])}
+const m=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshLambertMaterial(),B.length),o=new T.Object3D(),C=['#ffffff','#f6ead9','#f2d3bd','#e9eef0'];
+B.forEach(([x,z,H],i)=>{o.position.set(x,hill(x,z)+H/2-.05,z);o.scale.set(.1+rnd()*.08,H,.1+rnd()*.08);o.rotation.y=.5;o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,new T.Color(C[i%4]))});m.castShadow=true;S.add(m)}
+
+// puente de Rande
+{const br=new T.Group(),M=new T.MeshLambertMaterial({color:'#f4f7f7'}),L=1.9,bx=(a,b,c,x,y,z)=>{const k=new T.Mesh(new T.BoxGeometry(a,b,c),M);k.position.set(x,y,z);k.castShadow=true;br.add(k)};
+bx(L,.035,.13,0,.36,0);const pts=[];for(const s of[-.45,.45]){for(const k of[-.06,.06])bx(.045,.95,.03,s,.46,k);bx(.045,.03,.13,s,.9,0);for(let i=1;i<=5;i++)for(const e of[-1,1])for(const k of[-.06,.06])pts.push(s,.92,k,s+e*i*.085,.37,k)}
+const lg=new T.BufferGeometry();lg.setAttribute('position',new T.Float32BufferAttribute(pts,3));br.add(new T.LineSegments(lg,new T.LineBasicMaterial({color:'#ffffff'})));
+br.position.set(X(-8.6605),0,Y(42.2885));br.rotation.y=1.1;S.add(br)}
+
+// polígonos y bateas (tamaño ampliado para que se vean)
+const raft=[],hit=[];
+const deck=new T.Color('#8a5f3c');
+for(const z of Z){const q=.33,gw=z.nx*q,gh=z.nz*q,G=new T.Group();G.position.set(z.x,0,z.z);G.rotation.y=z.rot;
+z.fill=new T.Mesh(new T.PlaneGeometry(gw+.12,gh+.12),new T.MeshBasicMaterial({transparent:true,opacity:.42,depthWrite:false}));z.fill.rotation.x=-Math.PI/2;z.fill.position.y=.02;z.fill.userData.z=z;G.add(z.fill);
+z.edge=new T.LineSegments(new T.EdgesGeometry(z.fill.geometry),new T.LineBasicMaterial());z.edge.rotation.x=-Math.PI/2;z.edge.position.y=.03;G.add(z.edge);
+const k=new T.Mesh(new T.BoxGeometry(gw+.3,.5,gh+.3),new T.MeshBasicMaterial({visible:false}));k.userData.z=z;G.add(k);hit.push(k);S.add(G);z.G=G;
+for(let i=0;i<z.nx;i++)for(let j=0;j<z.nz;j++){const v=new T.Vector3((i-(z.nx-1)/2)*q,.06,(j-(z.nz-1)/2)*q).applyAxisAngle(new T.Vector3(0,1,0),z.rot).add(G.position);if(!inland(v.x,v.z)&&dist(v.x,v.z)>.12)raft.push([v,z.rot])}}
+const bars=new T.InstancedMesh(new T.BoxGeometry(.2,.02,.012),new T.MeshLambertMaterial({color:deck}),raft.length*5),spine=new T.InstancedMesh(new T.BoxGeometry(.016,.026,.15),new T.MeshLambertMaterial({color:'#5f4029'}),raft.length*3),fl=new T.InstancedMesh(new T.BoxGeometry(.035,.04,.035),new T.MeshLambertMaterial({color:'#f5f1e6'}),raft.length*4);S.add(bars,spine,fl);
+const O=new T.Object3D(),I=new T.Object3D();O.add(I);
+const rafts=t=>{raft.forEach(([v,r],i)=>{O.position.copy(v);O.position.y+=.008*Math.sin(t*1.3+v.x*4+v.z*3);O.rotation.set(.03*Math.sin(t+v.x*3),r,.03*Math.cos(t*.9+v.z*4));
+const put=(m,n,x,y,z)=>{I.position.set(x,y,z);O.updateMatrixWorld(true);m.setMatrixAt(n,I.matrixWorld)};
+for(let k=0;k<5;k++)put(bars,i*5+k,0,.02,(k-2)*.034);for(let k=0;k<3;k++)put(spine,i*3+k,(k-1)*.08,0,0);for(let k=0;k<4;k++)put(fl,i*4+k,k&1?.06:-.06,-.02,k&2?.05:-.05)});
+for(const m of[bars,spine,fl])m.instanceMatrix.needsUpdate=true};rafts(0);
+const cam=new T.PerspectiveCamera(38,1,.1,140),oc=new T.OrbitControls(cam,cv);
+Object.assign(oc,{enableDamping:!calm,dampingFactor:.08,minDistance:4,maxDistance:46,maxPolarAngle:1.35,screenSpacePanning:false});
+const home=()=>narrow()?[2,0,-2.4,-3,19,19]:[1.6,0,-1.6,-5,14.5,17];
+let goal=null;const fly=(a,now)=>{goal=[new T.Vector3(a[0],a[1],a[2]),new T.Vector3(a[3],a[4],a[5])];if(now||calm){oc.target.copy(goal[0]);cam.position.copy(goal[1]);goal=null}};fly(home(),true);
+oc.addEventListener('start',()=>goal=null);
+
+// --- escena bajo el agua, en metros
+const U=new T.Scene(),fogc='#0f6a70';U.background=new T.Color(fogc);U.fog=new T.FogExp2(fogc,.021);
+U.add(new T.HemisphereLight('#d9fff4','#4f9a97',1.15));{const l=new T.DirectionalLight('#eafff4',.7);l.position.set(6,20,8);U.add(l)}
+const topU={t:seaU.t},top=new T.Mesh(new T.PlaneGeometry(240,240),new T.ShaderMaterial({side:2,uniforms:topU,vertexShader:'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'uniform float t;varying vec2 p;void main(){float r=length(p);float s=sin(p.x*.9+t+2.*sin(p.y*.35+t*.4))*sin(p.y*1.1-t*.8+2.*sin(p.x*.3));vec3 c=mix(vec3(.70,.96,.90),vec3(.16,.56,.57),smoothstep(0.,40.,r));c+=.28*smoothstep(.45,1.,s)*(1.-smoothstep(10.,50.,r));gl_FragColor=vec4(mix(c,vec3(.059,.416,.439),smoothstep(35.,95.,r)),1.);}'}));top.rotation.x=Math.PI/2;U.add(top);
+const wood=new T.MeshLambertMaterial({color:'#7b5535'}),dark=new T.MeshLambertMaterial({color:'#4f3621'}),add=(ge,m,x,y,z,f)=>{const k=new T.Mesh(ge,m);k.position.set(x,y,z);f&&f(k);U.add(k);return k};
+for(let i=0;i<21;i++)add(new T.BoxGeometry(26,.22,.22),wood,0,.55,-10+i);
+for(let i=0;i<6;i++)add(new T.BoxGeometry(.45,.5,21),dark,-11.5+i*4.6,.2,0);
+for(const x of[-9.2,9.2])for(const z of[-6.5,6.5])add(new T.CylinderGeometry(1.35,1.35,5,20),new T.MeshLambertMaterial({color:'#d8662f'}),x,-.35,z,k=>k.rotation.z=Math.PI/2);
+const ropes=[];for(let i=0;i<11;i++)for(let j=0;j<8;j++){const x=-11+i*2.2,z=-8.7+j*2.5;if(Math.abs(Math.abs(x)-9.2)<2.7&&Math.abs(Math.abs(z)-6.5)<1.5)continue;ropes.push([x,z,rnd()*6])}
+const LEN=11,ro=new T.InstancedMesh(new T.CylinderGeometry(.035,.035,LEN+.8,5),new T.MeshLambertMaterial({color:'#cdb98a'}),ropes.length);ropes.forEach(([x,z],i)=>{O.rotation.set(0,0,0);O.position.set(x,-LEN/2+.2,z);O.updateMatrix();ro.setMatrixAt(i,O.matrix)});U.add(ro);
+const mg=new T.SphereGeometry(1,6,4);{const a=mg.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),k=.62+.38*x;a.setXYZ(i,x,a.getY(i)*.42*k+.04*x,a.getZ(i)*.6*k)}mg.computeVertexNormals()}
+const PER=150,mu=new T.InstancedMesh(mg,new T.MeshPhongMaterial({color:'#ffffff',specular:'#7fa8c4',shininess:50}),ropes.length*PER),mus=[],mc=['#182033','#1f2b47','#10141f','#2c2a3a','#3b3034'].map(c=>new T.Color(c));
+ropes.forEach(([x,z],r)=>{for(let k=0;k<PER;k++){const i=mus.length;mus.push([x,-1-(k+rnd()*.8)/PER*(LEN-1.2),z,rnd()*6.283,rnd()*2.4-1.2,.75+rnd()*.5]);mu.setColorAt(i,mc[i*7%5])}});U.add(mu);
+const grow=m=>{const q=m/17,s=.05+.25*Math.pow(q,.8);mus.forEach(([x,y,z,a,b,k],i)=>{const r=.02+.19*q;O.position.set(x+Math.cos(a)*r,y,z+Math.sin(a)*r);O.rotation.set(b,-a,b*.8);O.scale.setScalar(s*k);O.updateMatrix();mu.setMatrixAt(i,O.matrix)});O.scale.setScalar(1);mu.instanceMatrix.needsUpdate=true};
+const bg=new T.PlaneGeometry(240,240,70,70);bg.rotateX(-Math.PI/2);{const a=bg.attributes.position;for(let i=0;i<a.count;i++)a.setY(i,-18+.7*Math.sin(a.getX(i)*.2)*Math.cos(a.getZ(i)*.17)+rnd()*.25)}bg.computeVertexNormals();U.add(new T.Mesh(bg,new T.MeshLambertMaterial({color:'#8f9b78'})));
+const beam=new T.MeshBasicMaterial({color:'#d9fff0',transparent:true,opacity:.045,blending:T.AdditiveBlending,depthWrite:false,side:2,fog:false});for(let i=0;i<9;i++)add(new T.CylinderGeometry(.5,2.4,19,10,1,true),beam,-18+i*4.6+rnd()*2,-9,-13+rnd()*26,k=>k.rotation.z=.28);
+const fg=new T.SphereGeometry(1,10,8);{const a=fg.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i);let y=a.getY(i)*.45,z=a.getZ(i)*.16;if(x<-.6){y*=1+(-.6-x)*4.2;z*=.4}a.setXYZ(i,x<-.9?x-.3:x,y,z)}fg.computeVertexNormals()}
+const FN=34,fi=new T.InstancedMesh(fg,new T.MeshPhongMaterial({color:'#b9ccd0',specular:'#ffffff',shininess:60}),FN),fs=[...Array(FN)].map((_,i)=>[13+rnd()*7+(i%2)*3,-3-rnd()*11,(i<20?i*.075:rnd()*6.28),.34+rnd()*.2,.10+(i%2)*.025]);U.add(fi);
+const fish=t=>{fs.forEach(([r,y,a,s,v],i)=>{const u=a+t*v;O.position.set(Math.cos(u)*r*1.25,y+.4*Math.sin(t*.5+a*5),Math.sin(u)*r);O.rotation.set(0,-u-Math.PI/2+.12*Math.sin(t*5+i),0);O.scale.setScalar(s);O.updateMatrix();fi.setMatrixAt(i,O.matrix)});O.scale.setScalar(1);fi.instanceMatrix.needsUpdate=true};
+const pk=new T.BufferGeometry(),pv=[];for(let i=0;i<700;i++)pv.push((rnd()-.5)*50,-rnd()*17,(rnd()-.5)*50);pk.setAttribute('position',new T.Float32BufferAttribute(pv,3));const plank=new T.Points(pk,new T.PointsMaterial({color:'#d8ffe9',size:.07,transparent:true,opacity:.65}));U.add(plank);
+const uc=new T.PerspectiveCamera(52,1,.1,200),uo=new T.OrbitControls(uc,cv);uc.position.set(-15,-9.5,17);uo.target.set(0,-5,0);Object.assign(uo,{enabled:false,enableDamping:!calm,minDistance:5,maxDistance:30,enablePan:false,minPolarAngle:1.15,maxPolarAngle:1.95});uo.update();
+
+// etiquetas
+const places=[['Vigo',-8.722,42.228,.9],['Cangas',-8.788,42.27,.5],['Moaña',-8.739,42.289,.7],['Redondela',-8.598,42.288,.9],['Illas Cíes',-8.905,42.226,.8],['Ponte de Rande',-8.632,42.272,.9],['Baiona',-8.85,42.115,.5],['O Morrazo',-8.75,42.315,2]].map(([n,a,b,y])=>{const e=document.createElement('span');e.className='pl';e.textContent=n;$('labels').append(e);return[e,new T.Vector3(X(a),y,Y(b))]});
+for(const z of Z){const b=document.createElement('button');b.className='zn';b.tabIndex=-1;b.innerHTML='<i></i>'+z.name;b.onclick=()=>pick(z);$('labels').append(b);z.lb=b;z.v=new T.Vector3(z.x,.45,z.z)}
+const v=new T.Vector3();let vw=1,vh=1;
+const place=(e,p)=>{v.copy(p).project(cam);const x=(v.x+1)/2*vw,y=(1-v.y)/2*vh;e.style.visibility=v.z<1&&x>-60&&x<vw+60&&y>-20&&y<vh+20?'visible':'hidden';e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`};
+const size=()=>{const b=$('stage').getBoundingClientRect();vw=b.width;vh=b.height;R.setSize(vw,vh,false);for(const c of[cam,uc]){c.aspect=vw/vh;c.updateProjectionMatrix()}};const ro2=new ResizeObserver(size);ro2.observe($('stage'));size();
+const paint=()=>{for(const z of Z){const c=z.shut?'#ff4a36':'#43e6a0';z.fill.material.color.set(c);z.edge.material.color.set(sel===z?'#ffffff':c);z.fill.material.opacity=sel===z?.75:.42}};
+// toque sin arrastre
+const ray=new T.Raycaster();let dn=null;cv.addEventListener('pointerdown',e=>dn=[e.clientX,e.clientY]);cv.addEventListener('pointerup',e=>{if(mode===2||!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>7)return;const b=cv.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),cam);const k=ray.intersectObjects(hit)[0];if(k)pick(k.object.userData.z)});
+let last=0,tm=0;
+const frame=n=>{const dt=Math.min(.05,(n-last)/1000||0);last=n;if(!calm)tm+=dt;seaU.t.value=tm;tick(dt);
+if(mode===2){fish(tm);plank.position.y=Math.sin(tm*.2)*.4;uo.update();R.render(U,uc)}else{if(goal){const k=1-Math.pow(.02,dt);oc.target.lerp(goal[0],k);cam.position.lerp(goal[1],k);if(cam.position.distanceTo(goal[1])<.03)goal=null}
+seaU.f.value=mode===1?front(day):-99;rafts(tm);oc.update();R.render(S,cam);places.forEach(([e,p])=>place(e,p));Z.forEach(z=>place(z.lb,z.v))}};
+R.setAnimationLoop(frame);
+world={R,frame,paint,grow,fly,home,oc,uo,cam,uc,go:z=>fly([z.x,0,z.z,z.x-2.2,narrow()?7:5,z.z+5.2])};grow(month);
+}
+
+function tick(dt){if(!playing)return;if(mode===1){day=Math.min(N,day+dt*3);if(day>=N)playing=false}else if(mode===2){month=Math.min(17,month+dt*2.2);if(month>=17)playing=false;world?.grow(month)}$('r').value=mode===1?day:month;ui()}
+function pick(z){sel=sel===z?null:z;if(sel)world?.go(sel);ui()}
+let seen='';
+function ui(){
+ for(const z of Z)z.shut=mode===1&&day>=z.from&&day<z.to;
+ const D=Math.round(day),M=Math.round(month),open=Z.filter(z=>!z.shut).length;
+ $('rv').textContent=mode===1?'Día '+D:M+(M===1?' mes':' meses');$('play').textContent=playing?'Pausa':(mode===1?day>=N:month>=17)?'Repetir':'Reproducir';
+ const key=[mode,sel?.code,Z.map(z=>+z.shut).join(''),mode===1?(day<2?0:day<22?1:day<N-1?2:3):0,mode===2?M:0].join();if(key===seen)return;seen=key;
+ [0,1,2].forEach(i=>$('t'+i).setAttribute('aria-pressed',i===mode));$('labels').hidden=mode===2;$('list').hidden=mode===2;$('sl').hidden=mode===0;$('rl').textContent=mode===1?'Episodio inventado':'Tiempo en el agua';
+ $('h').textContent=['¿Hay mejillón hoy?','Cuando llega la marea roja','Así crece el mejillón'][mode];
+ $('big').textContent=mode===0?`Sí. Los ${Z.length} polígonos de la ría de Vigo están abiertos a la extracción.`:
+  mode===1?(day<2?'Todo abierto. Dale a reproducir.':open===Z.length?'Episodio terminado: la ría vuelve a trabajar.':`${Z.length-open} de ${Z.length} polígonos cerrados.`):
+  M<4?'La semilla se ata a la cuerda y empieza a filtrar plancton.':M<11?'Crece y se apiña. A media cría se desdobla: se reparte en más cuerdas.':M<16?'Las cuerdas ya pesan y casi no se ve el cabo.':'Talla comercial: listo para subir a bordo.';
+ const c=$('card');c.className=sel?.shut&&mode!==2?'shut':'';
+ c.innerHTML=mode===2?'<p>Una batea es una balsa de madera con flotadores. Puede llevar hasta 500 cuerdas colgando, y el mejillón se alimenta solo de lo que trae el agua.</p>':
+  sel?`<h2>${sel.name}</h2><p class="st">${sel.shut?'Cerrado':'Abierto'}</p><p>${mode===1?(sel.shut?'Cerrado por toxinas en esta simulación.':'Sin toxinas en esta simulación.'):'Sin cambios desde el '+fecha(sel.since)+'.'} Código ${sel.code}.</p><p style="margin-top:10px"><button class="act" id="dive">Bajar al agua</button></p>`:
+  mode===1?'<p>Unas microalgas producen toxinas y el mejillón las acumula al filtrar. No le hacen daño a él, pero sí a quien lo come, y por eso se cierra. Reabrir tarda más: hacen falta análisis favorables.</p>':'<p>Toca un polígono en la maqueta o en la lista para acercarte.</p>';
+ if($('dive'))$('dive').onclick=()=>setMode(2);
+ $('list').innerHTML=Z.map((z,i)=>`<button data-i="${i}" class="${z.shut?'shut ':''}${sel===z?'on':''}"><i></i>${z.name}</button>`).join('');
+ for(const z of Z)if(z.lb)z.lb.className='zn'+(z.shut?' shut':'')+(sel===z?' on':'');
+ $('note').textContent=mode===0?'Estado: Intecmar, 24 de diciembre de 2026, 08:49. Es una copia fija de ese dato, sin validez legal. La posición de los polígonos, el número de bateas y el relieve son orientativos.':mode===1?'Simulación con fechas inventadas. El color es un recurso visual: con toxinas, el agua muchas veces se ve normal.':'Mejillones y peces ampliados para que se vean.';
+ world?.paint();
+}
+function setMode(m){mode=m;playing=false;const r=$('r');if(m===1){day=0;sel=null;r.min=0;r.max=N;r.step=.1;r.value=0;world?.fly(world.home())}if(m===2){r.min=0;r.max=17;r.step=.1;r.value=month}
+ if(world){world.oc.enabled=m!==2;world.uo.enabled=m===2}seen='';ui()}
+[0,1,2].forEach(i=>$('t'+i).onclick=()=>{if(i===0&&mode!==0){sel=null;world?.fly(world.home())}setMode(i)});
+$('r').oninput=e=>{playing=false;if(mode===1)day=+e.target.value;else{month=+e.target.value;world?.grow(month)}ui()};
+$('play').onclick=()=>{if(!playing){if(mode===1&&day>=N)day=0;if(mode===2&&month>=17)month=0}playing=!playing;ui()};
+$('list').onclick=e=>{const b=e.target.closest('button');if(b)pick(Z[b.dataset.i])};
+ui();
+try{setup()}catch(e){console.error(e);$('labels').innerHTML='<p style="padding:24px;font-weight:600">Este navegador no ha podido abrir la vista 3D. La lista de polígonos sí funciona.</p>'}
+ui();seen='';ui();
+window.__w=()=>world;
+}
+</script></body></html>
