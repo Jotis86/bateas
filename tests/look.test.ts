@@ -15,7 +15,7 @@ describe('tu barco', () => {
   it('Sorpréndeme siempre da un barco válido y distinto', () => {
     let l = PLAIN_LOOK;
     for (let i = 0; i < 200; i++) {
-      const n = surprise(l);
+      const n = surprise(l, () => true);
       expect(cleanLook(n)).toEqual(n);
       expect(n.boat).not.toBe(l.boat);
       expect(n.boat.length).toBeLessThanOrEqual(MAX.boat);

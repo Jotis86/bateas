@@ -1,3 +1,4 @@
+import { loadFlag } from '../flags';
 import type { Look } from '../look';
 import { encodeReto, retoLink } from '../reto';
 import type { Sim } from '../sim/sim';
@@ -37,7 +38,7 @@ export function sharePanel(sim: Sim, look: Look, snap: Snap, fair: boolean, toas
   let shape: Shape = innerWidth < innerHeight ? 'tall' : 'wide', file: File | null = null, url = '';
   const made = new Map<Shape, Promise<File>>();
   const make = (s: Shape) => {
-    if (!made.has(s)) made.set(s, drawCard(data, s, snap(look, ...SIZE[s], s)).then(toBlob).then((b) => new File([b], `bateas-${s === 'tall' ? 'vertical' : 'horizontal'}.jpg`, { type: 'image/jpeg' })));
+    if (!made.has(s)) made.set(s, loadFlag(look.flag).then(() => drawCard(data, s, snap(look, ...SIZE[s], s))).then(toBlob).then((b) => new File([b], `bateas-${s === 'tall' ? 'vertical' : 'horizontal'}.jpg`, { type: 'image/jpeg' })));
     return made.get(s)!;
   };
   const show = async (s: Shape) => {

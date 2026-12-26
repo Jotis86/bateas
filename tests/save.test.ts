@@ -7,7 +7,7 @@ import { checksum, pack, unpack } from '../src/store';
 import { RULES } from '../src/version';
 import { HOLD, STEP, doTask, moorRaft, run } from './helpers';
 
-const extra = { debugUsed: false, lines: [], reto: null };
+const extra = { debugUsed: false, lines: [], reto: null, flags: [] };
 /** Pasa por texto, como en el navegador. */
 const reload = (sim: Sim): Sim => {
   const l = unpack(pack(sim, extra));

@@ -19,6 +19,8 @@ import { Hud } from './ui/hud';
 import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
 import { CARDS, cardsWon, credits, discover, notebook } from './ui/notebook';
 import { sharePanel } from './ui/share';
+import { earn, hasFlag } from './logros';
+import { flagDef } from './flags';
 import { INTRO, SAY, type Line } from './ui/texts';
 
 const params = new URLSearchParams(location.search);
@@ -262,7 +264,7 @@ const boatMenu = (): Menu => ({
   extra: boatForm(draft, (l) => { draft = l; view.setLook(l); }),
   options: [
     { label: 'Zarpar', detail: '', run: () => { look = cleanLook(draft); saveLook(look); start(); } },
-    { label: 'Sorpréndeme', detail: '', run: () => { draft = surprise(draft); view.setLook(draft); } },
+    { label: 'Sorpréndeme', detail: '', run: () => { draft = surprise(draft, hasFlag); view.setLook(draft); } },
     { label: 'Saltar esto', detail: '', run: () => { view.setLook(look); start(); } },
     { label: 'Volver', detail: '', run: () => { rivalNext = null; view.setLook(look); open(null); } },
   ],
@@ -270,12 +272,14 @@ const boatMenu = (): Menu => ({
 
 function autosave() {
   if (cover || ended || intro !== null) return;
-  if (!saveGame(sim, { debugUsed, lines, reto: rival ? encodeReto(rival) : null }) && !warnedSave) {
+  if (!saveGame(sim, { debugUsed, lines, reto: rival ? encodeReto(rival) : null, flags: wonNow }) && !warnedSave) {
     warnedSave = true;
     hud.toast('Este navegador no deja guardar la campaña', 'bad');
   }
 }
 let warnedSave = false;
+/** Banderas ganadas en esta campaña. */
+let wonNow: string[] = [];
 
 function toCover() {
   keep0 = false;
@@ -297,6 +301,7 @@ function play(next: Sim, against: Reto | null = null) {
   page = 'main';
   later = [];
   lines = [];
+  wonNow = [];
   speedIndex = 0;
   hud.setCover(false);
   hud.hush();
@@ -309,6 +314,7 @@ function resumeSaved() {
   play(stored.saved.sim, extra.reto ? decodeReto(extra.reto) : null);
   debugUsed = extra.debugUsed;
   lines = extra.lines;
+  wonNow = extra.flags;
   showLine();
   if (!lines.length) resume();
 }
@@ -353,6 +359,10 @@ function drain() {
     explain(e);
     noise(e);
     const card = discover(e);
+    if (!debugUsed) for (const id of earn(e, sim)) {
+      wonNow.push(id);
+      hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good');
+    }
     if (card) hud.toast(`Ficha nueva en el Caderno: ${card.title}`, 'good');
     if (e.type === 'over') {
       ended = true;

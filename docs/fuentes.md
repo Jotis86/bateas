@@ -49,6 +49,43 @@ El juego no sirve para saber si una zona está abierta. La ría de Vigo-Baiona t
 
 Las doce fichas (`src/ui/notebook.ts`) usan sólo lo que figura arriba, cada una con su enlace. Un test comprueba que toda fuente citada en el juego está en este documento. No hay ficha de temporales, vecinas ni conservera porque no se ha contrastado nada sobre ellos.
 
+## Banderas
+
+Consultadas el 26-12-2026. Cada bandera autonómica se ha comparado con lo que dice su estatuto en el BOE: colores, orden de las franjas y figuras. Las imágenes son de Wikimedia Commons, pasadas de SVG a WebP de 240 px de alto; las que llevan licencia CC BY-SA conservan esa misma licencia.
+
+| Bandera | Norma leída | Archivo | Autoría | Licencia |
+| :-- | :-- | :-- | :-- | :-- |
+| Andalucía | [BOE-A-2007-5825](https://www.boe.es/buscar/act.php?id=BOE-A-2007-5825) | [Flag of Andalucía.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Andaluc%C3%ADa.svg) | Miguillen | CC BY-SA 4.0 |
+| Aragón | [BOE-A-2007-8444](https://www.boe.es/buscar/act.php?id=BOE-A-2007-8444) | [Flag of Aragon.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Aragon.svg) | Willtron | CC BY-SA 3.0 |
+| Asturias | [BOE-A-1982-634](https://www.boe.es/buscar/act.php?id=BOE-A-1982-634) | [Flag of Asturias.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Asturias.svg) | Banderas | Dominio público |
+| Canarias | [BOE-A-2018-15138](https://www.boe.es/buscar/act.php?id=BOE-A-2018-15138) | [Flag of the Canary Islands.svg](https://commons.wikimedia.org/wiki/File:Flag_of_the_Canary_Islands.svg) | Zirland | Dominio público |
+| Cantabria | [BOE-A-1982-635](https://www.boe.es/buscar/act.php?id=BOE-A-1982-635) | [Flag of Cantabria (Official).svg](https://commons.wikimedia.org/wiki/File:Flag_of_Cantabria_%28Official%29.svg) | Miguillen | CC BY-SA 2.5 |
+| Castilla-La Mancha | [BOE-A-1982-20820](https://www.boe.es/buscar/act.php?id=BOE-A-1982-20820) | [Flag of Castile-La Mancha.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Castile-La_Mancha.svg) | Xinese-v | Dominio público |
+| Castilla y León | [BOE-A-2007-20635](https://www.boe.es/buscar/act.php?id=BOE-A-2007-20635) | [Flag of Castile and León.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Castile_and_Le%C3%B3n.svg) | Rastrojo | CC BY 3.0 |
+| Cataluña | [BOE-A-2006-13087](https://www.boe.es/buscar/act.php?id=BOE-A-2006-13087) | [Flag of Catalonia.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Catalonia.svg) | Motoroil | Dominio público |
+| Ceuta | [BOE-A-1995-6358](https://www.boe.es/buscar/act.php?id=BOE-A-1995-6358) | [Flag of Ceuta.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Ceuta.svg) | Ulaidh | CC BY-SA 4.0 |
+| Comunitat Valenciana | [BOE-A-1982-17235](https://www.boe.es/buscar/act.php?id=BOE-A-1982-17235) | [Flag of the Valencian Community (2x3).svg](https://commons.wikimedia.org/wiki/File:Flag_of_the_Valencian_Community_%282x3%29.svg) | Mutxamel | Dominio público |
+| Extremadura | [BOE-A-2011-1638](https://www.boe.es/buscar/act.php?id=BOE-A-2011-1638) | [Flag of Extremadura, Spain (with coat of arms).svg](https://commons.wikimedia.org/wiki/File:Flag_of_Extremadura,_Spain_%28with_coat_of_arms%29.svg) | BetacommandBot (subida) | Dominio público |
+| Galicia | [BOE-A-1981-9564](https://www.boe.es/buscar/act.php?id=BOE-A-1981-9564) | [Flag of Galicia.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Galicia.svg) | Pedro A. Gracia Fajardo | Dominio público |
+| Illes Balears | [BOE-A-2007-4233](https://www.boe.es/buscar/act.php?id=BOE-A-2007-4233) | [Flag of the Balearic Islands.svg](https://commons.wikimedia.org/wiki/File:Flag_of_the_Balearic_Islands.svg) | Xavier Conde Rueda, Open Clip Art | CC0 |
+| La Rioja | [BOE-A-1982-15030](https://www.boe.es/buscar/act.php?id=BOE-A-1982-15030) | [Flag of La Rioja (with coat of arms).svg](https://commons.wikimedia.org/wiki/File:Flag_of_La_Rioja_%28with_coat_of_arms%29.svg) | jynus | CC BY 2.5 |
+| Madrid | [BOE-A-1983-6317](https://www.boe.es/buscar/act.php?id=BOE-A-1983-6317) | [Flag of the Community of Madrid.svg](https://commons.wikimedia.org/wiki/File:Flag_of_the_Community_of_Madrid.svg) | Wikimedia Commons, varios | CC0 |
+| Melilla | [BOE-A-1995-6359](https://www.boe.es/buscar/act.php?id=BOE-A-1995-6359) | [Flag of Melilla.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Melilla.svg) | SanchoPanzaXXI | CC BY-SA 3.0 |
+| Murcia | [BOE-A-1982-15031](https://www.boe.es/buscar/act.php?id=BOE-A-1982-15031) | [Flag of the Region of Murcia.svg](https://commons.wikimedia.org/wiki/File:Flag_of_the_Region_of_Murcia.svg) | Open Clip Art | CC0 |
+| Navarra | [BOE-A-1982-20824](https://www.boe.es/buscar/act.php?id=BOE-A-1982-20824) | [Flag of Navarre.svg](https://commons.wikimedia.org/wiki/File:Flag_of_Navarre.svg) | Miguillen | Dominio público |
+| País Vasco | [BOE-A-1979-30177](https://www.boe.es/buscar/act.php?id=BOE-A-1979-30177) | [Flag of the Basque Country.svg](https://commons.wikimedia.org/wiki/File:Flag_of_the_Basque_Country.svg) | Daniele Schirmo (Frankie688) | CC BY-SA 2.5 |
+
+**Dos archivos corregidos** para que cumplan la norma:
+
+- **Aragón:** el archivo traía el escudo hacia el asta. El Estatuto y la [Ley 2/1984](https://www.boe.es/buscar/act.php?id=BOE-A-1984-10265) dicen que va en el centro.
+- **Castilla-La Mancha:** el archivo era 3:2. El Estatuto la describe como dos cuadrados iguales, así que aquí es 2:1.
+
+**Proporciones.** Comprobadas en su ley: Galicia ([Ley 5/1984](https://www.boe.es/buscar/act.php?id=BOE-A-1985-5019)), Asturias ([Ley 4/1990](https://www.boe.es/buscar/act.php?id=BOE-A-1991-3217)), Aragón y Castilla-La Mancha. Las demás son las del archivo: **no se ha encontrado la norma que las fija**. Tampoco la de los tonos exactos ni, en varias, la posición del escudo (Extremadura lo lleva hacia el asta en el archivo). En la Comunitat Valenciana hay versiones 3:2 y 2:1; se usa la 3:2.
+
+**Escudos.** Van enteros, sin simplificar. En el barco apenas se distinguen; en el selector y en la tarjeta, sí.
+
+**Frikis.** Las veinte son diseños originales dibujados en `src/flagart.ts`. España y arcoíris son franjas dibujadas en `src/flags.ts`; la de España va sin escudo.
+
 ## Referencias
 
 1. Consello Regulador, *Pliego de condiciones DOP Mexillón de Galicia (2006V2020)*: https://mexillondegalicia.org/wp-content/uploads/2024/12/PLIEGO-DE-CONDICIONES-2006V2020.pdf

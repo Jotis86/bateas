@@ -1,0 +1,22 @@
+// Autoría de las imágenes de public/banderas. La misma tabla, con la norma de cada bandera, está en docs/fuentes.md.
+export const FLAG_CREDITS = [
+  { id: 'andalucia', author: 'Miguillen', license: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Andaluc%C3%ADa.svg' },
+  { id: 'aragon', author: 'Willtron', license: 'CC BY-SA 3.0', url: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Aragon.svg' },
+  { id: 'asturias', author: 'Banderas', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Asturias.svg' },
+  { id: 'canarias', author: 'Zirland', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_the_Canary_Islands.svg' },
+  { id: 'cantabria', author: 'Miguillen', license: 'CC BY-SA 2.5', url: 'https://creativecommons.org/licenses/by-sa/2.5', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Cantabria_(Official).svg' },
+  { id: 'mancha', author: 'Xinese-v', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Castile-La_Mancha.svg' },
+  { id: 'leon', author: 'Rastrojo', license: 'CC BY 3.0', url: 'https://creativecommons.org/licenses/by/3.0', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Castile_and_Le%C3%B3n.svg' },
+  { id: 'cataluna', author: 'Motoroil', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Catalonia.svg' },
+  { id: 'ceuta', author: 'Ulaidh', license: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Ceuta.svg' },
+  { id: 'valencia', author: 'Mutxamel', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_the_Valencian_Community_(2x3).svg' },
+  { id: 'extremadura', author: 'BetacommandBot (subida)', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Extremadura,_Spain_(with_coat_of_arms).svg' },
+  { id: 'galicia', author: 'Pedro A. Gracia Fajardo', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Galicia.svg' },
+  { id: 'baleares', author: 'Xavier Conde Rueda, Open Clip Art', license: 'CC0', url: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_the_Balearic_Islands.svg' },
+  { id: 'rioja', author: 'jynus', license: 'CC BY 2.5', url: 'https://creativecommons.org/licenses/by/2.5', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_La_Rioja_(with_coat_of_arms).svg' },
+  { id: 'madrid', author: 'Wikimedia Commons, varios', license: 'CC0', url: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_the_Community_of_Madrid.svg' },
+  { id: 'melilla', author: 'SanchoPanzaXXI', license: 'CC BY-SA 3.0', url: 'https://creativecommons.org/licenses/by-sa/3.0', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Melilla.svg' },
+  { id: 'murcia', author: 'Open Clip Art', license: 'CC0', url: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_the_Region_of_Murcia.svg' },
+  { id: 'navarra', author: 'Miguillen', license: 'Dominio público', url: '', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_Navarre.svg' },
+  { id: 'euskadi', author: 'Daniele Schirmo (Frankie688)', license: 'CC BY-SA 2.5', url: 'https://creativecommons.org/licenses/by-sa/2.5', page: 'https://commons.wikimedia.org/wiki/File:Flag_of_the_Basque_Country.svg' },
+];

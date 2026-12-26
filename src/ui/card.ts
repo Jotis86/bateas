@@ -1,3 +1,4 @@
+import { drawFlag, flagDef, loadFlag } from '../flags';
 import type { Look } from '../look';
 import { rankFor, type Sim } from '../sim/sim';
 import { CONFIG } from '../config';
@@ -33,6 +34,7 @@ export const cardData = (sim: Sim, look: Look): CardData => {
 
 /** `photo` es el barco en 3D, ya al tamaño de la tarjeta. */
 export async function drawCard(d: CardData, shape: Shape, photo: HTMLCanvasElement): Promise<HTMLCanvasElement> {
+  await loadFlag(d.look.flag);
   await Promise.all(['800', '600'].map((w) => document.fonts.load(`${w} 40px Overpass`))).catch(() => {});
   const [w, h] = SIZE[shape], c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d')!, tall = shape === 'tall';
   g.drawImage(photo, 0, 0, w, h);
@@ -65,10 +67,20 @@ export async function drawCard(d: CardData, shape: Shape, photo: HTMLCanvasEleme
   const [x, y, pw, ph] = tall ? [50, h - 640, w - 100, 590] : [40, 40, 560, h - 80], m = tall ? 56 : 44, max = pw - 2 * m;
   panel(x, y, pw, ph);
   const k = tall ? 1 : 0.86;
+  // la bandera, lisa y entera, en la esquina del panel
+  let room = max;
+  if (d.look.flag !== 'ninguna') {
+    const fh = tall ? 92 : 66, fw = fh * flagDef(d.look.flag).ratio, fx = x + pw - m - fw, fy = y + (tall ? 262 : 226) * 1;
+    const flat = Object.assign(document.createElement('canvas'), { width: Math.round(fw * 2), height: fh * 2 });
+    drawFlag(flat.getContext('2d')!, d.look.flag, flat.width, flat.height);
+    g.drawImage(flat, fx, fy, fw, fh);
+    g.strokeStyle = '#0b2b3355'; g.lineWidth = 2; g.strokeRect(fx, fy, fw, fh);
+    room = max - fw - 20;
+  }
   line(d.rank, x + m, y + 92 * k, 800, 54 * k, max, red);
   line(eur(d.money), x + m, y + 222 * k, 800, 132 * k, max, ink);
-  line(name, x + m, y + 302 * k, 800, 50 * k, max, ink);
-  line(sub, x + m, y + 352 * k, 600, 34 * k, max, soft);
+  line(name, x + m, y + 302 * k, 800, 50 * k, room, ink);
+  line(sub, x + m, y + 352 * k, 600, 34 * k, room, soft);
   wrap(d.fact, x + m, y + 424 * k, 36 * k, max, ink);
   line('Bateas · una campaña en la ría de Vigo', x + m, y + ph - 40, 600, 26 * k, max, soft);
   return c;

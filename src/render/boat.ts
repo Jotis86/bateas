@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CONFIG } from '../config';
-import { PLAIN_LOOK, drawFlag, light, type Look } from '../look';
+import { drawFlag, flagDef, loadFlag } from '../flags';
+import { PLAIN_LOOK, light, type Look } from '../look';
 import type { Sim } from '../sim/sim';
 import { air } from './sea';
 import { box, fuse, painted, tint, tube } from './kit';
@@ -62,7 +63,7 @@ export class Boat {
   /** Nombre a cada banda y, con el puerto, a popa. */
   private side = plate(512, 112);
   private stern = plate(512, 180);
-  private flag = plate(192, 128);
+  private flag = plate(384, 256);
 
   /** Pinta el barco. La forma no cambia. */
   setLook(look: Look) {
@@ -73,6 +74,7 @@ export class Boat {
     this.paint();
     // la letra puede no haber cargado todavía
     void document.fonts?.load('800 60px Overpass').then(() => { if (this.look === look) this.paint(); });
+    void loadFlag(look.flag).then(() => { if (this.look === look) this.paint(); });
   }
 
   private paint() {
@@ -91,7 +93,8 @@ export class Boat {
     write(this.side, look.boat, 62, 92, 496);
     write(this.stern, look.boat, 66, 104, 490);
     write(this.stern, look.home, 146, 54, 400);
-    if (look.flag !== 'ninguna') drawFlag(this.flag.g, look.flag, 192, 128);
+    if (look.flag !== 'ninguna') drawFlag(this.flag.g, look.flag, 384, 256);
+    this.cloth.scale.x = flagDef(look.flag).ratio / 1.5;
     this.pole.visible = look.flag !== 'ninguna';
     for (const p of [this.side, this.stern, this.flag]) p.map.needsUpdate = true;
   }
@@ -125,9 +128,13 @@ export class Boat {
     back.rotation.y = -Math.PI / 2;
     back.position.set(-0.1358, 0.0225, 0);
     this.flag.mat.side = T.DoubleSide;
-    this.cloth = new T.Mesh(new T.PlaneGeometry(0.048, 0.032).translate(-0.024, 0, 0), this.flag.mat);
-    this.cloth.position.set(0, 0.066, 0);
-    this.pole.add(new T.Mesh(tube(0.0013, 0.09, WHITE, 0, 0.04, 0), painted()), this.cloth);
+    this.cloth = new T.Mesh(new T.PlaneGeometry(0.063, 0.042, 10, 1).translate(-0.0315, 0, 0), this.flag.mat);
+    this.cloth.geometry.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(66).fill(1), 3));
+    this.flag.mat.vertexColors = true;
+    this.cloth.frustumCulled = false;
+    this.wave(0.6);
+    this.cloth.position.set(0, 0.068, 0);
+    this.pole.add(new T.Mesh(tube(0.0013, 0.1, WHITE, 0, 0.042, 0), painted()), this.cloth);
     this.pole.position.set(-0.131, 0.045, -0.03);
     this.group.add(back, this.pole);
     this.setLook(PLAIN_LOOK);
@@ -169,11 +176,25 @@ export class Boat {
     const busy = sim.task && (sim.task.kind === 'reinforce' || sim.task.kind === 'collect' || sim.task.kind === 'sample');
     const to = busy ? 1.25 + (calm ? 0 : 0.3 * Math.sin(t * 2.2)) : 0.12;
     this.boom.rotation.y += (to - this.boom.rotation.y) * 0.08;
-    if (!calm) this.cloth.rotation.y = 0.35 * Math.sin(t * 3.1) + 0.12 * Math.sin(t * 7.3);
+    if (!calm) {
+      this.cloth.rotation.y = 0.22 * Math.sin(t * 1.7);
+      this.wave(t);
+    }
     const k = Math.min(1, speed / CONFIG.boat.maxSpeed);
     this.bow.visible = k > 0.08;
     (this.bow.material as T.MeshBasicMaterial).opacity = 0.75 * k;
     this.bow.scale.set(0.9 + 0.2 * k, 0.6 + 0.5 * k, 1);
+  }
+
+  /** El paño ondea: quieto en el asta y más vivo en la punta, con sus pliegues en sombra. */
+  private wave(t: number) {
+    const p = this.cloth.geometry.attributes.position as T.BufferAttribute, c = this.cloth.geometry.attributes.color as T.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const u = -p.getX(i) / 0.063, a = u * 7 - t * 6.5 + (p.getY(i) > 0 ? 0.35 : 0), shade = 1 - 0.2 * Math.min(1, u * 2.5) * (0.5 + 0.5 * Math.cos(a));
+      p.setZ(i, 0.0075 * u * Math.sin(a));
+      c.setXYZ(i, shade, shade, shade);
+    }
+    p.needsUpdate = c.needsUpdate = true;
   }
 
   private load(fill: number) {

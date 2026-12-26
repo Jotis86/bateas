@@ -1,3 +1,5 @@
+import { FLAG_CREDITS } from '../flagcredits';
+import { flagDef } from '../flags';
 import type { SimEvent } from '../sim/sim';
 import { read, write } from '../store';
 
@@ -104,6 +106,9 @@ export function credits(): HTMLElement {
   p('Inventado', 'Mareas rojas, cierres, precios, contratos, temporales, vecinas y Obdulia. No sirve para saber si una zona está abierta ni si un mejillón se puede comer.');
   p('Relieve y villas', 'Generados; no son la topografía real.');
   p('Datos reales', 'Los del Caderno, cada uno con su fuente. Este juego no tiene relación con el Consello Regulador, la Xunta ni el Intecmar.');
+  p('Banderas autonómicas', 'Imágenes de Wikimedia Commons, reducidas; en Aragón se ha centrado el escudo y Castilla-La Mancha se ha llevado a sus proporciones. ',
+    ...FLAG_CREDITS.flatMap((c, i) => [i ? '; ' : '', link(flagDef(c.id).name, c.page), ` (${c.author}, `, c.url ? link(c.license, c.url) : c.license.toLowerCase(), ')']), '. Las adaptaciones de las CC BY-SA mantienen su licencia.');
+  p('Banderas frikis', 'Diseños originales de este juego.');
   p('Hecho con', link('Three.js', 'https://threejs.org'), ' (MIT) y la letra ', link('Overpass', 'https://overpassfont.org'), ' (OFL). El sonido se genera en tu aparato.');
   return box;
 }

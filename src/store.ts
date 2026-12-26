@@ -16,7 +16,7 @@ export function write(key: string, value: unknown): boolean {
 
 const KEY = 'bateas.partida';
 /** Lo que no es simulación pero hace falta para seguir. */
-export interface Extra { debugUsed: boolean; /** Frases de Obdulia a medias. */ lines: string[]; reto: string | null }
+export interface Extra { debugUsed: boolean; /** Frases de Obdulia a medias. */ lines: string[]; reto: string | null; /** Banderas ganadas en la campaña. */ flags: string[] }
 export interface Saved { sim: Sim; extra: Extra }
 export type Loaded = { kind: 'none' } | { kind: 'ok'; saved: Saved } | { kind: 'old' } | { kind: 'broken' };
 
@@ -56,7 +56,7 @@ export function unpack(text: string | null): Loaded {
     const { sim, extra } = JSON.parse(box.body) as { sim: SimState; extra: Extra };
     if (!looksRight(sim)) return { kind: 'broken' };
     const lines = Array.isArray(extra?.lines) ? extra.lines.filter((l) => typeof l === 'string') : [];
-    return { kind: 'ok', saved: { sim: Sim.load(sim), extra: { debugUsed: !!extra?.debugUsed, lines, reto: typeof extra?.reto === 'string' ? extra.reto : null } } };
+    return { kind: 'ok', saved: { sim: Sim.load(sim), extra: { debugUsed: !!extra?.debugUsed, lines, reto: typeof extra?.reto === 'string' ? extra.reto : null, flags: Array.isArray(extra?.flags) ? extra.flags.filter((f) => typeof f === 'string') : [] } } };
   } catch { return { kind: 'broken' }; }
 }
 
