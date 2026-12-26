@@ -31,3 +31,10 @@ export const smooth = (a: number, b: number, x: number) => {
   const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return u * u * (3 - 2 * u);
 };
+
+/** Gaviota: dos alas y un cuerpo mínimo. */
+export function gullGeometry(): T.BufferGeometry {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute([0.006, 0, 0, -0.008, 0, 0, -0.002, 1, 0.03, 0.006, 0, 0, -0.002, 1, -0.03, -0.008, 0, 0, 0.014, 0, 0, -0.012, 0, 0.004, -0.012, 0, -0.004], 3));
+  return g.scale(1, 1, 0.8);
+}

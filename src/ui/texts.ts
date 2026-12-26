@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import type { Topic } from '../render/year';
 
 // Todo lo que dice Obdulia. Dos frases como mucho por intervención.
 // Los datos reales están contrastados en docs/fuentes.md; lo demás son reglas del juego.
@@ -47,6 +48,16 @@ export const FOGGY = [
   'Por ahí no hay mejillón, ni cobertura. La ría la tienes a popa.',
 ];
 export const BEAST = 'Eso no lo has visto, y yo tampoco. En la cofradía, ni palabra, que nos suben el seguro.';
+
+/** El calendario, visto por Obdulia: una vez por campaña y sin parar el reloj. */
+export const CALENDAR: Record<Topic, string> = {
+  sanxoan: 'San Xoán, y las playas llenas de hogueras. Si saltas, salta de día, que de noche luego no te encuentro.',
+  verano: 'Samil está que no cabe una toalla más. Tú a lo tuyo, que el mejillón no veranea.',
+  fiesta: 'Hoy hay verbena, y los fuegos no los pagas tú. Mira un poco y sigue, que las cuerdas no bailan solas.',
+  ardora: 'Eso azul que dejas detrás es ardora, que se enciende al tocarla. No es la marea roja ni cierra nada: es para mirar.',
+  orballo: 'Esto no es llover, es orballo. Si viene temporal de verdad, ya te aviso yo.',
+  navidad: 'Vigo ya ha encendido la Navidad, y desde aquí se ve sin pelear por aparcar. A ver quién duerme ahora, que hasta los mejillones cierran los ojos.',
+};
 
 /** Con el dedo no hay teclas: las mismas frases, dichas para pantalla táctil. */
 export function forTouch(text: string): string {

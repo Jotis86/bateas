@@ -3,26 +3,35 @@ import { read, write } from './store';
 // Todo el sonido se sintetiza aquí: ni un archivo que descargar ni licencia que atender.
 
 const KEY = 'bateas.sonido';
-export interface Mix { /** Ventas, avisos, aciertos. */ effects: number; /** Motor, mar, viento y gaviotas. No hay música. */ ambient: number; muted: boolean }
+export interface Mix { /** Ventas, avisos, aciertos. */ effects: number; /** Motor, mar y viento. No hay música. */ ambient: number; /** La ría alrededor: puertos, campanas, lluvia, grillos. */ world: number; muted: boolean }
 /** Lo que suena de fondo según la partida. */
-export interface Scene { playing: boolean; speed: number; storm: number; under: boolean; /** Izado, 0 a 1; null si no se iza. */ lift: number | null }
+/** Lo que hay cerca del barco, de 0 a 1. */
+export interface Around { port: number; bells: number; rain: number; crickets: number; fire: number; rockets: number; ferry: number; horn: boolean; gulls: number }
+export interface Scene { around: Around | null; playing: boolean; speed: number; storm: number; under: boolean; /** Izado, 0 a 1; null si no se iza. */ lift: number | null }
 
 export class Sound {
   readonly mix: Mix;
   private ctx: AudioContext | null = null;
   private master!: GainNode;
-  private bus!: { effects: GainNode; ambient: GainNode };
+  private bus!: { effects: GainNode; ambient: GainNode; world: GainNode };
   private noise!: AudioBuffer;
   private engine!: { gain: GainNode; low: OscillatorNode; high: OscillatorNode; beat: OscillatorNode; filter: BiquadFilterNode };
   private sea!: { gain: GainNode; filter: BiquadFilterNode };
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
   private winch!: { gain: GainNode; tone: OscillatorNode; click: OscillatorNode };
   private gull = 4;
+  private bell = 9;
+  private pop = 1;
+  private clank = 5;
+  private drizzle!: { gain: GainNode };
+  private quay!: { gain: GainNode };
+  private crickets!: { gain: GainNode };
+  private fire!: { gain: GainNode };
 
   constructor() {
     const m = read<Partial<Mix> & { volume?: number }>(KEY, {});
     const level = (v: unknown, other: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : other), old = level(m.volume, 0.7);
-    this.mix = { effects: level(m.effects, old), ambient: level(m.ambient, old), muted: m.muted === true };
+    this.mix = { effects: level(m.effects, old), ambient: level(m.ambient, old), world: level(m.world, level(m.ambient, old)), muted: m.muted === true };
     // los navegadores sólo dejan sonar tras un toque o una tecla
     const wake = () => this.start();
     for (const e of ['pointerup', 'touchend', 'click', 'keydown'] as const) addEventListener(e, wake, { passive: true });
@@ -40,9 +49,9 @@ export class Sound {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this.mix.muted ? 0 : 1, t, 0.03);
-    for (const k of ['effects', 'ambient'] as const) this.bus[k].gain.setTargetAtTime(this.mix[k] ** 1.6, t, 0.03);
+    for (const k of ['effects', 'ambient', 'world'] as const) this.bus[k].gain.setTargetAtTime(this.mix[k] ** 1.6, t, 0.03);
   }
-  get silent() { return this.mix.muted || (!this.mix.effects && !this.mix.ambient); }
+  get silent() { return this.mix.muted || (!this.mix.effects && !this.mix.ambient && !this.mix.world); }
 
   private start() {
     try {
@@ -60,7 +69,7 @@ export class Sound {
     this.master.gain.value = this.mix.muted ? 0 : 1;
     this.master.connect(squash).connect(c.destination);
     const bus = (v: number) => { const g = c.createGain(); g.gain.value = v ** 1.6; g.connect(this.master); return g; };
-    this.bus = { effects: bus(this.mix.effects), ambient: bus(this.mix.ambient) };
+    this.bus = { effects: bus(this.mix.effects), ambient: bus(this.mix.ambient), world: bus(this.mix.world) };
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -88,6 +97,27 @@ export class Sound {
     gust.connect(range).connect(wind.filter.frequency);
     hiss().connect(wind.filter).connect(wind.gain);
     this.wind = wind;
+    const far = (v: AudioNode) => { const g = gain(0); v.connect(g).connect(this.bus.world); return { gain: g }; };
+    // orballo: siseo fino, sin golpes
+    const mist = filter('bandpass', 5200, 0.5);
+    hiss().connect(mist);
+    this.drizzle = far(mist);
+    // puerto: rumor grave de motores y voces
+    const hum = filter('bandpass', 240, 0.8), murmur = gain(0.7), slowly = osc('sine', 0.31), depth2 = gain(0.3);
+    slowly.connect(depth2).connect(murmur.gain);
+    hiss().connect(hum).connect(murmur);
+    this.quay = far(murmur);
+    // grillos: un tono agudo troceado en trinos
+    const sing = gain(0), trill = osc('square', 27), a = gain(0.5), verse = osc('square', 1.7), b = gain(0.5), gate = gain(0.5);
+    trill.connect(a).connect(sing.gain);
+    osc('sine', 4350).connect(sing);
+    verse.connect(b).connect(gate.gain);
+    sing.connect(gate);
+    this.crickets = far(gate);
+    const crackle = filter('bandpass', 900, 0.6), lick = gain(0.6), flick = osc('sawtooth', 7.3), c2 = gain(0.35);
+    flick.connect(c2).connect(lick.gain);
+    hiss().connect(crackle).connect(lick);
+    this.fire = far(lick);
     // cabrestante: zumbido y trinquete que se aceleran al subir la cuerda
     const w = { gain: gain(0), tone: osc('triangle', 120), click: osc('square', 14) }, teeth = gain(0.5), bite = gain(0.5);
     w.click.connect(bite).connect(teeth.gain);
@@ -115,16 +145,45 @@ export class Sound {
       go(this.winch.tone.frequency, 110 + 130 * s.lift, 0.03);
       go(this.winch.click.frequency, 13 + 15 * s.lift, 0.03);
     }
-    this.gull -= dt;
+    this.surround(s, dt, go);
+  }
+
+  /** Lo que rodea al barco. Todo bajito y espaciado. */
+  private surround(s: Scene, dt: number, go: (p: AudioParam, v: number, k?: number) => void) {
+    const A = s.under ? null : s.around, on = A ? 1 - 0.8 * s.storm : 0;
+    go(this.drizzle.gain.gain, A ? 0.05 * A.rain : 0, 0.8);
+    go(this.quay.gain.gain, A ? 0.16 * A.port * on : 0, 0.8);
+    go(this.crickets.gain.gain, A ? 0.03 * A.crickets * on : 0, 0.8);
+    go(this.fire.gain.gain, A ? 0.09 * A.fire * on : 0, 0.6);
+    // en portada y menús, sólo las gaviotas
+    this.gull -= dt * (0.55 + (A?.port ?? 0));
     if (this.gull < 0) {
-      this.gull = 6 + Math.random() * 13;
-      if (!s.under && s.storm < 0.5) this.cry();
+      this.gull = 6 + Math.random() * 9;
+      if (!s.under && s.storm < 0.5 && Math.random() < (A?.gulls ?? 1)) this.cry();
+    }
+    if (!A || !on) return;
+    this.bell -= dt;
+    if (this.bell < 0) {
+      this.bell = 38 + Math.random() * 30;
+      if (A.bells > 0.15) for (let i = 0; i < 3; i++) for (const [r, v, l] of [[0.5, 0.5, 3.2], [1, 1, 2.6], [1.19, 0.5, 2], [2.02, 0.35, 1.2], [2.99, 0.18, 0.7]]) this.tone('sine', 392 * r, i * 1.25, l, 0.042 * v * A.bells * on, 392 * r, 0.006, 'world');
+    }
+    this.clank -= dt;
+    if (this.clank < 0) {
+      this.clank = 5 + Math.random() * 11;
+      if (A.port > 0.3) for (const [r, v] of [[1, 1], [2.7, 0.5], [4.3, 0.3]]) this.tone('triangle', (520 + Math.random() * 60) * r, 0, 0.35, 0.02 * v * A.port, 500 * r, 0.003, 'world');
+    }
+    // bocina del barco de pasaje al zarpar
+    if (A.horn && A.ferry > 0.05) for (const f of [174, 220]) this.tone('sawtooth', f, 0, 1.5, 0.035 * A.ferry * on, f * 0.985, 0.12, 'world');
+    this.pop -= dt;
+    if (A.rockets > 0.4 && this.pop < 0) {
+      this.pop = 0.5 + Math.random() * 1.1;
+      this.burst(420, 0, 0.5, 0.22 * A.rockets, 70, 0.008, 'world');
     }
   }
 
   // --- sonidos sueltos
 
-  private tone(type: OscillatorType, f: number, at: number, length: number, volume: number, to = f, attack = 0.005, bus: 'effects' | 'ambient' = 'effects') {
+  private tone(type: OscillatorType, f: number, at: number, length: number, volume: number, to = f, attack = 0.005, bus: keyof Sound['bus'] = 'effects') {
     const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
     o.type = type;
     o.frequency.setValueAtTime(f, t);
@@ -136,7 +195,7 @@ export class Sound {
     o.start(t);
     o.stop(t + length + 0.05);
   }
-  private burst(f: number, at: number, length: number, volume: number, to = f, attack = 0.01) {
+  private burst(f: number, at: number, length: number, volume: number, to = f, attack = 0.01, bus: keyof Sound['bus'] = 'effects') {
     const c = this.ctx!, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at;
     s.buffer = this.noise;
     b.type = 'lowpass';
@@ -145,14 +204,14 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(volume, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    s.connect(b).connect(g).connect(this.bus.effects);
+    s.connect(b).connect(g).connect(this.bus[bus]);
     s.start(t, Math.random(), length + 0.1);
   }
   private cry() {
     const n = 2 + Math.floor(Math.random() * 3), f = 1150 + Math.random() * 350, v = 0.018 + Math.random() * 0.03;
     for (let i = 0; i < n; i++) {
-      this.tone('sawtooth', f * 1.25, i * 0.34, 0.27, v, f * 0.72, 0.05, 'ambient');
-      this.tone('sine', f * 1.27, i * 0.34, 0.27, v * 1.6, f * 0.74, 0.05, 'ambient');
+      this.tone('sawtooth', f * 1.25, i * 0.34, 0.27, v, f * 0.72, 0.05, 'world');
+      this.tone('sine', f * 1.27, i * 0.34, 0.27, v * 1.6, f * 0.74, 0.05, 'world');
     }
   }
 
@@ -183,7 +242,7 @@ export class Sound {
     const box = document.createElement('div'), b = document.createElement('button'), rows = document.createElement('div');
     box.className = 'volume';
     b.type = 'button';
-    const list = ([['effects', 'Efectos'], ['ambient', 'Mar y motor']] as const).map(([k, name]) => {
+    const list = ([['effects', 'Efectos'], ['ambient', 'Mar y motor'], ['world', 'La ría']] as const).map(([k, name]) => {
       const l = document.createElement('label'), t = document.createElement('span'), r = document.createElement('input');
       t.textContent = name;
       Object.assign(r, { type: 'range', min: '0', max: '100', step: '5' });
@@ -201,8 +260,8 @@ export class Sound {
       for (const [k, r] of list) r.value = String(this.mix.muted ? 0 : Math.round(this.mix[k] * 100));
     };
     b.onclick = () => {
-      const off = this.silent, none = !this.mix.effects && !this.mix.ambient;
-      this.set({ muted: !off, ...(none ? { effects: 0.7, ambient: 0.7 } : {}) });
+      const off = this.silent, none = !this.mix.effects && !this.mix.ambient && !this.mix.world;
+      this.set({ muted: !off, ...(none ? { effects: 0.7, ambient: 0.7, world: 0.7 } : {}) });
       show();
       if (off) this.play('hit');
     };

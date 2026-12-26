@@ -2,13 +2,13 @@ import * as T from 'three';
 import { PORTS } from '../sim/places';
 import { shore } from '../sim/coast';
 import { makeRng } from '../sim/rng';
-import { box, fuse, painted, smooth, tint, tube } from './kit';
+import { box, fuse, gullGeometry, painted, smooth, tint, tube } from './kit';
 import { BLOCK, STREET, TOWNS, coastline, makePlan, reach, reserved, type House, type Spot } from './plan';
 import { SHELF, surface } from './relief';
 import { air } from './sea';
 
 /** Dónde está el barco: los edificios que se cruzan entre él y la cámara se agachan. */
-export const boatAt = { value: new T.Vector2() };
+export const boatAt = air.boat;
 
 // `iB` es pie, alero y si lleva ventanas. Vale para paredes y tejados.
 const DUCK = `attribute vec3 iB;uniform vec2 boatAt;varying vec3 vL;varying vec3 vA;varying vec3 vS;
@@ -25,13 +25,13 @@ vec2 q=vec2(u*n,(vS.y*.5-vL.y)/.034),f=fract(q),w=fwidth(q);float wide=vSeed>.66
 vec2 e=smoothstep(vec2(.5-wide,.24)-w*.5,vec2(.5-wide,.24)+w*.5,f)*(1.-smoothstep(vec2(.5+wide,.74)-w*.5,vec2(.5+wide,.74)+w*.5,f));
 float k=mix(e.x*e.y,wide,smoothstep(.45,1.1,max(w.x,w.y)));
 float r=fract(sin(dot(floor(q)+vSeed*91.+vA.xz*7.,vec2(12.99,78.23)))*43758.5);
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.40,.52,.58),.74*k);lit=k*mix(step(.55,r),.45,smoothstep(.45,1.1,max(w.x,w.y)))*smoothstep(.3,.85,gloom);}`;
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.40,.52,.58),.74*k);lit=k*mix(step(.55,r),.45,smoothstep(.45,1.1,max(w.x,w.y)))*gloom;}`;
 
 function walls(): T.MeshLambertMaterial {
   const m = new T.MeshLambertMaterial({ color: '#ffffff' });
   m.onBeforeCompile = (s) => {
     s.uniforms.boatAt = boatAt;
-    s.uniforms.gloom = air.gloom;
+    s.uniforms.gloom = air.lamps;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DUCK}varying float vB;varying float vSeed;`)
       .replace('#include <begin_vertex>', `${DUCKED}\nvB=iB.z;vSeed=fract(instanceMatrix[3].x*7.31+instanceMatrix[3].z*3.17);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float gloom;varying vec3 vL;varying vec3 vA;varying vec3 vS;varying float vB;varying float vSeed;')
@@ -101,9 +101,16 @@ function houses(list: House[]): { all: T.Object3D[]; extra: T.Object3D[] } {
   return { all, extra };
 }
 
+/** Arbolado: cambia de tono con el mes, y en otoño uno de cada tres se pone ocre. */
+const grove = painted();
+grove.onBeforeCompile = (s) => {
+  s.uniforms.leaves = air.leaves;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float turn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nturn=step(.62,fract(instanceMatrix[3].x*13.7+instanceMatrix[3].z*9.1))*step(.45,position.y);');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float leaves;varying float turn;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.50,.20)*(.7+diffuseColor.g*.8),.85*leaves*turn);');
+};
 export function forest(spots: Spot[]): T.Object3D[] {
   const g = fuse([tube(0.09, 0.5, '#6b5138', 0, 0.2, 0, 0, 0, 4), tint(new T.IcosahedronGeometry(0.42, 0), '#ffffff', 0, 0.72, 0)]);
-  const mat = painted(), o = new T.Object3D(), C = ['#4d7f52', '#5b8b55', '#426f49', '#6d9a5c'].map((c) => new T.Color(c)), rnd = makeRng(5);
+  const mat = grove, o = new T.Object3D(), C = ['#4d7f52', '#5b8b55', '#426f49', '#6d9a5c'].map((c) => new T.Color(c)), rnd = makeRng(5);
   return tiled(spots).map((part) => {
     const m = new T.InstancedMesh(g, mat, part.length);
     part.forEach(({ x, z, s }, i) => {
@@ -141,7 +148,7 @@ class Cloth {
   }
 }
 
-type Path = { x: number; y: number; z: number }[];
+export type Path = { x: number; y: number; z: number }[];
 /** Orillas con vida: centro y radio de cada tramo, y qué lleva. */
 const FRONTS = [
   { x: 2.6, z: 1.35, r: 2.15, kind: 'quay' }, { x: 4.75, z: 0.0, r: 0.62, kind: 'quay' },
@@ -150,7 +157,10 @@ const FRONTS = [
   { x: -1.5, z: 4.3, r: 1.0, kind: 'beach' }, { x: -0.72, z: -1.25, r: 0.36, kind: 'beach' }, { x: 2.35, z: -4.15, r: 0.33, kind: 'beach' },
 ] as const;
 
-export interface Life { group: T.Group; update(t: number, eye: T.Vector3, calm: boolean, level: number): void }
+export interface Sand { x: number; y: number; z: number; nx: number; nz: number; front: number }
+/** Lo que la gente y las fiestas necesitan saber de las villas. */
+export interface Places { sand: Sand[]; roads: Path[]; /** x, y, z y orilla. */ lamps: number[][]; houses: House[] }
+export interface Life { group: T.Group; places: Places; update(t: number, eye: T.Vector3, calm: boolean, level: number): void }
 
 export function makeTowns(lite: boolean, wild: Spot[]): Life {
   const group = new T.Group(), detail: T.Object3D[] = [], plan = makePlan(), rnd = makeRng(99);
@@ -190,7 +200,7 @@ export function makeTowns(lite: boolean, wild: Spot[]): Life {
   }
 
   // orillas: muelle, paseo o playa
-  const roads: Path[] = [], lamps: number[][] = [], moored: { x: number; z: number; rot: number }[] = [], posts: T.BufferGeometry[] = [], palms: Spot[] = [];
+  const sand: Sand[] = [], roads: Path[] = [], lamps: number[][] = [], moored: { x: number; z: number; rot: number }[] = [], posts: T.BufferGeometry[] = [], palms: Spot[] = [];
   for (const f of FRONTS) for (const run of coastline(f.x, f.z, f.r)) {
     const lane: Path = [];
     const strip = (from: number, to: number, y0: number | null, y1: number | null, color: string, shade = 0) => {
@@ -211,8 +221,7 @@ export function makeTowns(lite: boolean, wild: Spot[]): Life {
       run.forEach((p, i) => {
         const at = (d: number): [number, number] => [p.x - p.nx * d, p.z - p.nz * d], d = 0.05 + 0.04 * (i % 3), [x, z] = at(d);
         if (i % 5 === 2) palms.push({ x: at(0.26)[0], z: at(0.26)[1], s: 0.055 });
-        // sombrillas
-        if (i % 2 && shore(x, z) < -0.03) { const y = surface(x, z) + 0.017; posts.push(tube(0.0012, 0.03, '#f7f4ee', x, y + 0.015, z, 0, 0, 3), tint(new T.ConeGeometry(0.017, 0.011, 8), ['#d8662f', '#0e7c86', '#ffb000', '#ffffff'][i % 4 === 1 ? (i >> 2) % 4 : 2], x, y + 0.033, z)); }
+        if (shore(x, z) < -0.03) sand.push({ x, y: surface(x, z) + 0.017, z, nx: p.nx, nz: p.nz, front: FRONTS.indexOf(f) });
       });
       continue;
     }
@@ -229,7 +238,7 @@ export function makeTowns(lite: boolean, wild: Spot[]): Life {
       if (shore(lx, lz) > -0.008) return;
       if (i % 4 === 0) {
         posts.push(tube(0.0022, 0.075, '#4b5a5f', lx, SHELF + 0.05, lz, 0, 0, 4));
-        lamps.push([lx, SHELF + 0.09, lz]);
+        lamps.push([lx, SHELF + 0.09, lz, FRONTS.indexOf(f)]);
       }
       if (quay && i % 4 === 2) posts.push(tube(0.005, 0.014, '#d8662f', ...([at(0.008)[0], SHELF + 0.022, at(0.008)[1]] as [number, number, number]), 0, 0, 6));
       if (!quay && i % 6 === 3) palms.push({ x: at(-0.055)[0], z: at(-0.055)[1], s: 0.045 });
@@ -265,10 +274,7 @@ export function makeTowns(lite: boolean, wild: Spot[]): Life {
   wheels.frustumCulled = false;
 
   // gaviotas: dos alas y a dar vueltas sobre el muelle
-  const wing = new T.BufferGeometry();
-  wing.setAttribute('position', new T.Float32BufferAttribute([0.006, 0, 0, -0.008, 0, 0, -0.002, 1, 0.03, 0.006, 0, 0, -0.002, 1, -0.03, -0.008, 0, 0, 0.014, 0, 0, -0.012, 0, 0.004, -0.012, 0, -0.004], 3));
-  wing.scale(1, 1, 0.8);
-  const gulls = new T.InstancedMesh(wing, new T.MeshBasicMaterial({ color: '#ffffff', side: T.DoubleSide }), lite ? 6 : 14);
+  const gulls = new T.InstancedMesh(gullGeometry(), new T.MeshBasicMaterial({ color: '#ffffff', side: T.DoubleSide }), lite ? 6 : 14);
   gulls.frustumCulled = false;
   group.add(wheels, gulls);
   const nests = [...PORTS, PORTS[0], { x: -7.3, z: 14.2 }, { x: 12.0, z: -4.4 }, { x: 0.4, z: 2.3 }];
@@ -299,8 +305,11 @@ export function makeTowns(lite: boolean, wild: Spot[]): Life {
   let first = true;
   return {
     group,
+    places: { sand, roads, lamps, houses: plan.houses },
     update(t, eye, calm, level) {
-      glow.color.copy(day).lerp(night, smooth(0.3, 0.8, air.gloom.value));
+      glow.color.copy(day).lerp(night, air.lamps.value);
+      grove.color.setRGB(...(air.hills.value.toArray() as [number, number, number]));
+      gulls.visible = air.night.value < 0.6;
       if (!calm) { move(t); boats.position.y = 0.003 * Math.sin(t * 1.7); }
       // el primer fotograma hornea las sombras: ahí tiene que estar todo
       if (first) { first = false; return; }
@@ -308,7 +317,8 @@ export function makeTowns(lite: boolean, wild: Spot[]): Life {
         const s = (d as T.InstancedMesh).boundingSphere;
         d.visible = level < 2 && (!s || eye.distanceTo(s.center) < s.radius + 6);
       }
-      wheels.visible = gulls.visible = level < 3;
+      wheels.visible = level < 3;
+      gulls.visible &&= level < 3;
     },
   };
 }

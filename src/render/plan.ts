@@ -107,6 +107,9 @@ export const reserved = (x: number, z: number, pad = 0) => Object.values(SITES).
 /** Delante de cada muelle se deja sitio a la nave y a la grúa. */
 const quayside = (x: number, z: number) => PORTS.some((p) => Math.hypot(p.x - x, p.z - z) < 0.52);
 
+/** Plazas del paseo de Vigo que en Navidad se llenan: ahí no hay casas. */
+export const PLAZAS = { noria: { x: 3.7, z: 1.0, r: 0.13 }, arbol: { x: 3.02, z: 1.32, r: 0.1 } };
+
 export const STREET = 0.032;
 /** Manzana según el tipo de villa: ancho, fondo y solares por lado. */
 export const BLOCK = { city: [0.29, 0.165, 3], old: [0.25, 0.125, 4], sea: [0.27, 0.135, 4], village: [0.27, 0.18, 3] } as const;
@@ -176,7 +179,9 @@ export function makePlan(): Plan {
       if (rnd() < 0.5) trees.push({ x: x + q * 1.35 * Math.cos(u + 1), z: z + q * 1.35 * Math.sin(u + 1), s: 0.05 + rnd() * 0.035 });
     }
   });
-  return { houses, trees: trees.filter((p) => shore(p.x, p.z) < -0.06 && !houses.some((h) => Math.abs(h.x - p.x) < 0.09 && Math.hypot(h.x - p.x, h.z - p.z) < 0.5 * Math.max(h.w, h.d) + 0.025)) };
+  // se quitan al final, para que el resto del plano no se mueva
+  const kept = houses.filter((h) => !Object.values(PLAZAS).some((p) => Math.hypot(p.x - h.x, p.z - h.z) < p.r + 0.35 * Math.hypot(h.w, h.d)));
+  return { houses: kept, trees: trees.filter((p) => !Object.values(PLAZAS).some((q) => Math.hypot(p.x - q.x, p.z - q.z) < q.r)).filter((p) => shore(p.x, p.z) < -0.06 && !houses.some((h) => Math.abs(h.x - p.x) < 0.09 && Math.hypot(h.x - p.x, h.z - p.z) < 0.5 * Math.max(h.w, h.d) + 0.025)) };
 }
 
 /** Tramos de orilla dentro de un círculo: puntos cada `step` y su normal hacia el agua. */

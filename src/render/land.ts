@@ -7,9 +7,12 @@ import { makeLandmarks } from './landmarks';
 import { TOWNS, reach, reserved, type Spot } from './plan';
 import { KNOLLS, MESH, SHELF, vertex } from './relief';
 import { air } from './sea';
-import { boatAt, makeTowns } from './town';
+import { boatAt, makeTowns, type Places } from './town';
 
 const rnd = makeRng(77);
+
+/** Monte y prado: los dos cambian de tono con el mes. */
+const slope = new T.MeshLambertMaterial({ vertexColors: true }), meadow = new T.MeshLambertMaterial({ color: '#8fb573' }), MEADOW = new T.Color('#8fb573');
 
 function hills(): T.Object3D {
   const g = new T.PlaneGeometry(MESH.w, MESH.h, MESH.nx, MESH.nz);
@@ -34,7 +37,7 @@ function hills(): T.Object3D {
   f.setAttribute('color', new T.BufferAttribute(col, 3));
   f.computeVertexNormals();
   // por cuadrículas: el monte que queda a la espalda no se dibuja
-  const tiles = new Map<string, number[]>(), mat = new T.MeshLambertMaterial({ vertexColors: true }), out = new T.Group();
+  const tiles = new Map<string, number[]>(), mat = slope, out = new T.Group();
   for (let i = 0; i < q.count; i += 3) {
     const k = `${Math.floor(q.getX(i) / 7)},${Math.floor(q.getZ(i) / 7)}`;
     if (!tiles.has(k)) tiles.set(k, []);
@@ -119,12 +122,12 @@ function port(p: { x: number; z: number }): T.Object3D {
   return g;
 }
 
-export interface Land { group: T.Group; update(eye: T.Vector3, boat: { x: number; z: number }, calm: boolean, level: number): void }
+export interface Land { group: T.Group; places: Places; update(eye: T.Vector3, boat: { x: number; z: number }, calm: boolean, level: number): void }
 
 /** Costa, montes, villas, arbolado, puente y puertos. Sólo se mueven coches, barcas y gaviotas. */
 export function makeLand(lite: boolean): Land {
   const g = new T.Group();
-  const mats = [new T.MeshLambertMaterial({ color: '#8fb573' }), new T.MeshLambertMaterial({ color: '#dcc9a0' })];
+  const mats = [meadow, new T.MeshLambertMaterial({ color: '#dcc9a0' })];
   for (const ring of RINGS) {
     const m = new T.Mesh(new T.ExtrudeGeometry(new T.Shape(ring.map(([x, z]) => new T.Vector2(x, -z))), { depth: SHELF, bevelEnabled: false }), mats);
     m.rotation.x = -Math.PI / 2;
@@ -134,9 +137,12 @@ export function makeLand(lite: boolean): Land {
   const towns = makeTowns(lite, woods(lite ? 1800 : 3200)), marks = makeLandmarks();
   g.add(hills(), towns.group, marks.group, bridge(), ...PORTS.map(port));
   return {
-    group: g,
+    group: g, places: towns.places,
     update(eye, boat, calm, level) {
       boatAt.value.set(boat.x, boat.z);
+      const [r, v, b] = air.hills.value.toArray();
+      slope.color.setRGB(r, v, b);
+      meadow.color.copy(MEADOW).multiply(slope.color);
       towns.update(air.t.value, eye, calm, level);
       marks.update(boat);
     },

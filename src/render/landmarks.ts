@@ -58,7 +58,9 @@ const beam = (a: T.Vector3, b: T.Vector3, w: number, h: number, color: string) =
 };
 
 /** Viaducto de tren de un extremo a otro: accesos de piedra y tramo central de hierro en celosía. */
-function viaduct(a: [number, number], b: [number, number], stretch: number, height: number, piers: number, stonePiers: boolean, train: string): Parts {
+/** Extremos de la vía del viaducto en uso. */
+export const TRACK: T.Vector3[] = [];
+function viaduct(a: [number, number], b: [number, number], stretch: number, height: number, piers: number, stonePiers: boolean, train: boolean): Parts {
   const p: Parts = [], cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, L = Math.hypot(b[0] - a[0], b[1] - a[1]) * stretch, ux = (b[0] - a[0]) / (L / stretch), uz = (b[1] - a[1]) / (L / stretch);
   const at = (s: number, y: number, side = 0) => new T.Vector3(cx + ux * L * s - uz * side, y, cz + uz * L * s + ux * side);
   let y = 0;
@@ -85,8 +87,7 @@ function viaduct(a: [number, number], b: [number, number], stretch: number, heig
     for (const s of [0.4, 0.5]) pillar(e * s, 0.026, true);
     p.push(beam(at(e * c, y - 0.012), at(e * 0.51, y - 0.012), 0.03, 0.03, STONE));
   }
-  // un tren parado encima, para que se entienda qué es
-  if (train) for (let i = 0; i < 3; i++) p.push(beam(at(-0.1 + i * 0.1, y + 0.022), at(-0.1 + i * 0.1 + 0.092, y + 0.022), 0.02, 0.022, i ? WHITE : train), beam(at(-0.09 + i * 0.1, y + 0.026), at(-0.1 + i * 0.1 + 0.082, y + 0.026), 0.0205, 0.007, '#33566a'));
+  if (train) TRACK.push(at(-0.5, y + 0.009), at(0.5, y + 0.009));
   return p;
 }
 
@@ -160,7 +161,7 @@ export function makeLandmarks(): { group: T.Group; update(boat: { x: number; z: 
   // O Morrazo
   add([at(S.colexiata, church(1, STONE, 1.05), 0.07), at(S.carme, church(1, WHITE, 1), 0.07), at(S.tiran, church(1, STONE, 0.85), 0.06)]);
   // Redondela: el de Madrid, con pilares de piedra; el de Pontevedra, de hierro y aún en uso
-  add([...viaduct([X(-8.6121), Y(42.2826)], [X(-8.6098), Y(42.2802)], 3.2, 0.27, 4, true, ''), ...viaduct([X(-8.6109), Y(42.2854)], [X(-8.6076), Y(42.2867)], 3, 0.24, 5, false, '#c62a1c')]);
+  add([...viaduct([X(-8.6121), Y(42.2826)], [X(-8.6098), Y(42.2802)], 3.2, 0.27, 4, true, false), ...viaduct([X(-8.6109), Y(42.2854)], [X(-8.6076), Y(42.2867)], 3, 0.24, 5, false, true)]);
   // Baiona
   const parador: Parts = [box(0.17, 0.2, 0.09, STONE, 0, -0.03, 0), gable(0.175, 0.03, 0.1, TILE, 0, 0.07, 0), box(0.04, 0.27, 0.04, STONE, 0.09, 0, 0.04), ...[-1, 1].flatMap((a) => [-1, 1].map((b) => box(0.01, 0.012, 0.01, STONE, 0.09 + a * 0.015, 0.141, 0.04 + b * 0.015)))];
   add([...fortress(), at(S.monterreal, parador, 0.1), at(S.baiona, church(1, STONE, 1), 0.07)]);
@@ -190,7 +191,7 @@ export function makeLandmarks(): { group: T.Group; update(boat: { x: number; z: 
       const k = smooth(0.22, 0.6, Math.hypot(A.x + ux * f - boat.x, A.z + uz * f - boat.z));
       ghost.opacity = 0.12 + 0.88 * k;
       ghost.depthWrite = k > 0.95;
-      (lamp.material as T.MeshBasicMaterial).opacity = smooth(0.3, 0.8, air.gloom.value) * (0.55 + 0.45 * Math.sin(air.t.value * 1.4));
+      (lamp.material as T.MeshBasicMaterial).opacity = air.lamps.value;
     },
   };
 }

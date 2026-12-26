@@ -1,14 +1,19 @@
 import * as T from 'three';
 import { X, Y, shore } from '../sim/coast';
-import { RAFTS, ZONES } from '../sim/places';
+import { PORTS, RAFTS, ZONES } from '../sim/places';
 import type { Sim } from '../sim/sim';
 import type { Look } from '../look';
 import { Boat, Wake } from './boat';
-import { box, fuse, painted, tint, tube } from './kit';
+import { box, fuse, painted, smooth, tint, tube } from './kit';
 import { makeLand, raftGeometry } from './land';
 import { ground } from './relief';
 import { mist } from '../sim/edge';
 import { Abyss } from './abyss';
+import { Feasts } from './feasts';
+import { Folk } from './folk';
+import { Glows, lit, pixels } from './ghost';
+import { Traffic, tone } from './traffic';
+import { NOON, makeYear, moment, surprise, type Moment, type Surprise, type Year } from './year';
 import { FOG, THICK, air, makeRain, makeSea, makeSky } from './sea';
 import { Underwater, isUnder } from './underwater';
 
@@ -16,12 +21,14 @@ import { Underwater, isUnder } from './underwater';
 T.ColorManagement.enabled = false;
 
 const CLEAR = new T.Color('#cdeaf0'), DARK = new T.Color('#83989f'), MURK = new T.Color('#c3d0d2'), PLAIN = new T.Color('#ffffff');
+const GREY = new T.Color('#bccbd2'), GOLD = new T.Color('#f2c39b'), NIGHT = new T.Color('#2c3f5c'), SUN = new T.Color('#fff1d6'), LOW = new T.Color('#ffb06e'), MOON = new T.Color('#a9c0f5'), SKYLIGHT = new T.Color('#ffffff'), MOONLIGHT = new T.Color('#9fb6ea');
 
 export interface Pose { x: number; z: number; heading: number }
 
 /** Topónimos de la maqueta: x, altura, z. */
 export const PLACES = ([['Vigo', -8.722, 42.228, 0.95], ['Cangas', -8.788, 42.27, 0.55], ['Moaña', -8.739, 42.289, 0.75], ['Redondela', -8.598, 42.288, 0.9], ['Illas Cíes', -8.905, 42.226, 0.8], ['Ponte de Rande', -8.6605, 42.2885, 1.1], ['Baiona', -8.85, 42.115, 0.5], ['O Morrazo', -8.75, 42.315, 2]] as const)
   .map(([name, a, b, y]) => ({ name, x: X(a), y, z: Y(b) }));
+const ALL = new Set(RAFTS.map((_, i) => i));
 
 export class View {
   readonly camera = new T.PerspectiveCamera(48, 1, 0.05, 140);
@@ -30,7 +37,20 @@ export class View {
   private boat = new Boat();
   private wake = new Wake();
   private rain = makeRain();
-  private land = makeLand(matchMedia('(pointer:coarse)').matches);
+  private lite = matchMedia('(pointer:coarse)').matches;
+  private land = makeLand(this.lite);
+  private traffic = new Traffic(this.lite);
+  private folk = new Folk(this.land.places, this.lite);
+  private feasts = new Feasts(this.land.places, this.lite);
+  /** Luces que se mueven: barcos, coches, tren. */
+  private glows = new Glows(260);
+  /** Año de la campaña en marcha: sale de su semilla. */
+  private year: Year = makeYear(0);
+  private yearOf = -1;
+  /** Cuánto se ve cada sorpresa, 0 a 1. */
+  private shows: Record<Surprise, number> = { arroaces: 0, peces: 0, hogueras: 0, fuegos: 0, ardora: 0 };
+  /** Lo que se oye desde donde está el barco. */
+  readonly around = { port: 0, bells: 0, rain: 0, crickets: 0, fire: 0, rockets: 0, ferry: 0, horn: false, gulls: 1 };
   private level = 0;
   private abyss = new Abyss();
   /** Lo que asoma en el fin del mapa: por dónde va, de 0 a 1; null si no hay nadie. */
@@ -38,7 +58,7 @@ export class View {
   private lair: { x: number; z: number; face: number } | null = null;
   private light = new T.HemisphereLight('#ffffff', '#7fa58c', 0.62 * Math.PI);
   private sun = new T.DirectionalLight('#fff1d6', 0.75 * Math.PI);
-  private rafts = new T.InstancedMesh(raftGeometry(), painted(), RAFTS.length);
+  private rafts = new T.InstancedMesh(raftGeometry(), lit(painted(), 0.22), RAFTS.length);
   private marker!: T.Mesh;
   private fills: { fill: T.Mesh; edge: T.LineSegments }[] = [];
   private openFill = new T.MeshBasicMaterial({ color: '#43e6a0', transparent: true, opacity: 0.17, depthWrite: false });
@@ -75,7 +95,7 @@ export class View {
     this.sun.shadow.bias = -0.001;
     this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 70 });
-    S.add(makeSky(), makeSea(), this.land.group, this.light, this.sun, this.boat.group, this.wake.mesh, this.rain, this.abyss.group);
+    S.add(makeSky(), makeSea(), this.land.group, this.light, this.sun, this.boat.group, this.wake.mesh, this.rain, this.abyss.group, this.traffic.group, this.folk.group, this.feasts.group, this.glows.points);
     this.addZones();
 
     const size = () => {
@@ -83,6 +103,7 @@ export class View {
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
       this.under.resize(innerWidth / innerHeight);
+      this.measure(innerHeight * this.renderer.getPixelRatio());
     };
     addEventListener('resize', size);
     size();
@@ -90,6 +111,8 @@ export class View {
     // al volver de segundo plano, algunos móviles tiran el contexto: las sombras hay que rehacerlas
     canvas.addEventListener('webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
   }
+
+  private measure(px: number) { pixels.value = px; this.folk.setHeight(px); this.feasts.setHeight(px); }
 
   private addZones() {
     const buoys: T.BufferGeometry[] = [];
@@ -162,18 +185,49 @@ export class View {
     const w = sim.tide && sim.time < sim.tide.start ? sim.tideChance : 0;
     go(air.hint, w, 0.8);
     air.front.value = sim.front;
-    const g = air.gloom.value;
     go(air.mist, mist(x, z), 2.5);
-    air.haze.value.copy(CLEAR).lerp(DARK, g).lerp(MURK, 0.75 * air.mist.value * (1 - 0.6 * g));
-    this.fogTo(air.mist.value);
+    // con un aviso en marcha la noche se aclara y se acaban las sorpresas: manda el parte
+    const alert = !!q || (!!sim.tide && (sim.time < sim.tide.start + 8));
+    go(this.watch, alert ? 1 : 0, 0.9);
+    if (this.yearOf !== sim.seed) { this.yearOf = sim.seed; this.year = makeYear(sim.seed); }
+    const M = moment(this.year, sim.time), s = surprise(this.year, sim.time);
+    // la ardora no sale mientras haya marea roja: nadie debe confundirlas
+    for (const k of Object.keys(this.shows) as Surprise[]) {
+      const on = s?.kind === k && !alert && !(k === 'ardora' && sim.tide) ? smooth(0, 0.12, s.p) * smooth(1, 0.9, s.p) : 0;
+      this.shows[k] += (on - this.shows[k]) * (this.fresh ? 1 : 1 - Math.exp(-(on ? 3 : 1.6) * dt));
+    }
+    this.sky(M, 1 - 0.4 * this.watch.value);
+    air.ardora.value = this.shows.ardora;
+    this.now = M;
+  }
+  private watch = { value: 0 };
+  private now: Moment = NOON;
+
+  /** Reparte la hora y el mes por cielo, mar, monte y luces. `deep`: lo cerrada que puede ser la noche. */
+  private sky(M: Moment, deep: number) {
+    const g = air.gloom.value, n = M.night * deep, d = M.glow * (1 - 0.7 * M.cloud) * (1 - g), m = air.mist.value;
+    air.night.value = n;
+    air.dusk.value = d;
+    air.cloud.value = M.cloud;
+    air.rain.value = M.rain * (1 - g);
+    air.lamps.value = Math.max(smooth(0.15, 0.7, M.night), smooth(0.3, 0.85, g));
+    const wet = M.rain * (1 - g);
+    air.tone.value.set(...M.sea).multiplyScalar(1 - 0.16 * wet);
+    air.tone.value.x *= 1 + 0.35 * wet;
+    air.hills.value.set(...M.hills);
+    air.leaves.value = M.leaves;
+    air.haze.value.copy(CLEAR).lerp(GREY, 0.75 * M.cloud).lerp(GOLD, 0.62 * d).lerp(NIGHT, n).lerp(DARK, g * (1 - 0.6 * n)).lerp(MURK, 0.75 * m * (1 - 0.6 * g) * (1 - 0.7 * n));
+    this.fogTo(m, 1 - 0.5 * M.rain);
     this.scene.fog!.color.copy(air.haze.value);
-    this.light.intensity = (0.62 - 0.16 * g) * Math.PI;
-    this.sun.intensity = (0.75 - 0.55 * g) * Math.PI;
+    this.light.color.copy(SKYLIGHT).lerp(LOW, 0.42 * d).lerp(MOONLIGHT, n);
+    this.light.intensity = (0.62 - 0.16 * g) * (1 - 0.40 * n) * (0.86 + 0.14 * M.sun) * (1 - 0.12 * d) * Math.PI;
+    this.sun.color.copy(SUN).lerp(LOW, d).lerp(MOON, n);
+    this.sun.intensity = (0.75 - 0.55 * g) * M.sun * (1 - 0.62 * n) * (1 - 0.12 * d) * Math.PI;
   }
 
   /** Cierra la niebla: `m` va de 0 (bruma de siempre) a 1. */
-  private fogTo(m: number) {
-    const near = FOG.near * (THICK.near / FOG.near) ** m, far = FOG.far * (THICK.far / FOG.far) ** m;
+  private fogTo(m: number, clear = 1) {
+    const near = clear * FOG.near * (THICK.near / FOG.near) ** m, far = clear * FOG.far * (THICK.far / FOG.far) ** m;
     Object.assign(this.scene.fog as T.Fog, { near, far });
     air.sight.value.set(near, far);
   }
@@ -224,10 +278,7 @@ export class View {
     this.fogTo(0);
     this.abyss.group.visible = false;
     air.front.value = -99;
-    air.haze.value.copy(CLEAR);
-    this.scene.fog!.color.copy(CLEAR);
-    this.light.intensity = 0.62 * Math.PI;
-    this.sun.intensity = 0.75 * Math.PI;
+    this.stage(View.STAGE, calm);
     this.rain.visible = this.marker.visible = false;
     this.calmWater();
     this.wake.clear();
@@ -247,6 +298,30 @@ export class View {
     this.camera.clearViewOffset();
     this.wake.mesh.visible = true;
   }
+  /** Portada y tarjeta: mediodía claro, con vida pero sin fiestas ni otros bateeiros pegados al panel. */
+  private stage(boat: { x: number; z: number }, calm: boolean) {
+    this.sky(NOON, 1);
+    air.ardora.value = 0;
+    air.boat.value.set(boat.x, boat.z);
+    this.life({ ...boat, heading: 0, speed: 0 }, NOON, { arroaces: 0, peces: 0, hogueras: 0, fuegos: 0, ardora: 0 }, null, ALL, 0.1, calm);
+  }
+  /** Mueve todo lo que vive alrededor. */
+  private life(boat: { x: number; z: number; heading: number; speed: number }, M: Moment, shows: Record<Surprise, number>, docked: number | null, busy: Set<number>, dt: number, calm: boolean) {
+    const t = air.t.value, G = this.glows, still = calm ? { arroaces: 0, peces: 0 } : shows;
+    G.clear();
+    this.traffic.update(t, M, boat, still, busy, air.gloom.value, G, this.level);
+    this.folk.update(t, dt, M, docked, boat, G, calm, this.level);
+    this.feasts.update(t, M, shows, M.night, calm);
+    // el tuyo: tope, farol de cubierta y luces de banda
+    const k = air.lamps.value, c = Math.cos(boat.heading), n = -Math.sin(boat.heading);
+    if (k > 0.05) {
+      G.put(boat.x - c * 0.105, 0.155, boat.z - n * 0.105, tone('#fff1c8', 0.8 * k), 0.05);
+      G.put(boat.x - c * 0.05, 0.1, boat.z - n * 0.05, tone('#ffc46a', 0.35 * k), 0.15);
+      G.put(boat.x + c * 0.1 - n * 0.045, 0.062, boat.z + n * 0.1 + c * 0.045, tone('#38e07a', k), 0.035);
+      G.put(boat.x + c * 0.1 + n * 0.045, 0.062, boat.z + n * 0.1 - c * 0.045, tone('#ff4a36', k), 0.035);
+    }
+    G.flush();
+  }
   private showPoles(on: boolean) { for (const f of this.poles.values()) f.mesh.visible = on; }
   /** Polígonos abiertos: ni portada ni tarjeta enseñan los cierres de la partida. */
   private calmWater() {
@@ -261,10 +336,7 @@ export class View {
     bank.value = gloom.value = hint.value = air.mist.value = 0;
     this.fogTo(0);
     front.value = -99;
-    haze.value.copy(CLEAR);
-    this.scene.fog!.color.copy(CLEAR);
-    this.light.intensity = 0.62 * Math.PI;
-    this.sun.intensity = 0.75 * Math.PI;
+    this.stage(View.STAGE, true);
     for (const [o] of hidden) o.visible = false;
     this.calmWater();
     this.boat.setLook(look);
@@ -326,7 +398,10 @@ export class View {
     B.scale.setScalar(calm ? 1 : 1 + 0.16 * this.joy * Math.sin((1 - this.joy) * Math.PI * 3));
     this.boat.update(sim, this.speed, t, calm);
     this.wake.update(x, z, heading, this.speed, performance.now() / 1000);
-    this.rain.visible = !calm && g > 0.5;
+    this.rain.visible = !calm && (g > 0.5 || air.rain.value > 0.03);
+    air.boat.value.set(x, z);
+    this.life({ x, z, heading, speed: this.speed }, this.now, this.shows, sim.moored?.kind === 'port' ? sim.moored.index : null, this.taken(sim), dt, calm);
+    this.listen(x, z);
     if (!calm || this.fresh) this.bob(t, calm ? 0 : 1 + 2 * g);
     this.fills.forEach((f, i) => {
       f.fill.material = sim.closed[i] ? this.shutFill : this.openFill;
@@ -367,6 +442,27 @@ export class View {
     this.land.update(this.camera.position, pose, calm, this.level);
     this.renderer.render(this.scene, this.camera);
     return false;
+  }
+
+  /** Bateas donde no pinta nada otro bateeiro: las que tienen encargo tuyo y las de polígonos cerrados. */
+  private taken(sim: Sim) {
+    const s = new Set(sim.jobs.map((j) => j.spot));
+    RAFTS.forEach((r, i) => { if (sim.closed[r.zone]) s.add(i); });
+    return s;
+  }
+  /** Qué se oye aquí: lo usa el sonido. */
+  private listen(x: number, z: number) {
+    const A = this.around, M = this.now, near = (r: number, d: number) => smooth(r, r * 0.25, d), port = Math.min(...PORTS.map((p) => Math.hypot(p.x - x, p.z - z)));
+    A.port = near(2.2, port) * (1 - 0.75 * M.night);
+    A.bells = near(3, port);
+    A.rain = air.rain.value;
+    // grillos: noche cálida y tierra cerca
+    A.crickets = M.night * smooth(0.55, 0.9, M.beach) * smooth(1.1, 0.2, shore(x, z)) * (1 - air.gloom.value);
+    A.fire = this.shows.hogueras * near(3.2, Math.hypot(x + 1.45, z - 4.3));
+    A.rockets = this.shows.fuegos;
+    A.ferry = near(4, this.traffic.ambience.ferry);
+    A.horn = this.traffic.ambience.horn;
+    A.gulls = 1 - 0.95 * M.night;
   }
 
   get info() { return this.renderer.info.render; }

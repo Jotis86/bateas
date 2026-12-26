@@ -6,6 +6,7 @@ import type { Objective } from '../sim/guide';
 import { PORTS, RAFTS, ZONES } from '../sim/places';
 import { DURATION, rankFor, type Sim, type SimEvent, type Task, type TaskKind, type Upgrade } from '../sim/sim';
 import { eur, months, plain, tons } from './format';
+import { NAMES, makeYear, moment, type Year } from '../render/year';
 import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
 import { read, write } from '../store';
 import { forTouch } from './texts';
@@ -39,6 +40,7 @@ export class Hud {
     hud.innerHTML = `
       <section class="box" id="top">
         <div id="clock"><span id="month"></span><span id="left"></span></div>
+        <div id="when"><i></i><span></span></div>
         <div class="bar" id="time"><i></i></div>
         <div id="money"><span id="cash"></span><b id="gain" aria-hidden="true"></b></div>
         <div id="hold"></div>
@@ -91,6 +93,7 @@ export class Hud {
     if (this.idle.length) this.nextToast();
     const s = Math.ceil(sim.timeLeft);
     $.month.textContent = `Mes ${Math.min(CONFIG.time.months, sim.month + 1)} de ${CONFIG.time.months}`;
+    this.when(sim);
     $.left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     $.top.classList.toggle('last', sim.timeLeft <= CONFIG.time.finalWarning);
     ($.time.firstElementChild as HTMLElement).style.width = `${(100 * sim.time) / DURATION}%`;
@@ -112,6 +115,17 @@ export class Hud {
     }
     $.debug.textContent = `WASD o flechas: navegar • B: bodega • P: pausa • M: sonido${this.debug ? ` • T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
   }
+
+  /** Mes del calendario y parte del día, con un sol o una luna. */
+  private when(sim: Sim) {
+    if (this.yearOf !== sim.seed) { this.yearOf = sim.seed; this.year = makeYear(sim.seed); }
+    const M = moment(this.year, sim.time), wet = M.rain > 0.5 && !sim.stormy, name = NAMES[M.cal], text = `${name[0].toUpperCase()}${name.slice(1)}, ${wet ? 'orballo' : M.part}`, el = this.$.when;
+    if (el.lastElementChild!.textContent === text) return;
+    el.lastElementChild!.textContent = text;
+    el.firstElementChild!.className = wet ? 'wet' : M.part === 'noche' ? 'moon' : M.part === 'día' ? 'sun' : 'low';
+  }
+  private year: Year = makeYear(0);
+  private yearOf = -1;
 
   /** El dinero corre hasta su nueva cifra, con lo que entra o sale al lado. */
   private countMoney(sim: Sim, dt: number) {

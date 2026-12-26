@@ -297,3 +297,9 @@ body:not(.touch) #tools{right:var(--r);top:calc(var(--t) + 60px + 176px*var(--z)
 @media (max-height:520px){.touch #say.passing{top:auto;bottom:6px;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 400px))}.touch #say.passing p{font-size:calc(14px*var(--z))}.touch #say.passing :is(b,#next){display:none}}
 /* con un menú abierto, calla */
 #hud:has(#modal:not([hidden])) #say.passing{display:none}
+#when{display:flex;align-items:center;gap:6px;font-size:calc(14px*var(--z));line-height:1.2;color:#3c5960;font-weight:600;white-space:nowrap}
+#when i{flex:none;width:11px;height:11px;border-radius:50%;background:#ffb000;margin-top:-3px}
+#when i.low{background:linear-gradient(#e2603a 55%,#f3c39b 55%)}
+#when i.wet{background:#8fa3a8}
+#when i.moon{background:transparent;box-shadow:inset -4px -1px 0 0 #33566a}
+@media(max-width:760px),(max-height:520px){#when{font-size:calc(12.5px*var(--z));margin-top:-1px}}

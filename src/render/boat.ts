@@ -3,15 +3,17 @@ import { CONFIG } from '../config';
 import { drawFlag, flagDef, loadFlag } from '../flags';
 import { PLAIN_LOOK, light, type Look } from '../look';
 import type { Sim } from '../sim/sim';
+import { lit } from './ghost';
 import { air } from './sea';
 import { box, fuse, painted, tint, tube } from './kit';
 
+const ARDORA = new T.Color('#4db4ff');
 const WHITE = '#f8f6ee', INK = '#0b2b33', ORANGE = '#d8662f';
 
 const mix = (a: string, b: string, k: number) => `#${new T.Color(a).lerp(new T.Color(b), k).getHexString()}`;
 
 /** Casco: secciones de popa a proa, cada una con obra viva, costado y franja blanca. */
-function hull(look: Look): T.BufferGeometry {
+export function hull(look: Look): T.BufferGeometry {
   const HULL = look.hull, DECK = mix(HULL, '#ffffff', 0.3), STRIPE = look.stripe;
   // x, semimanga arriba, semimanga abajo, altura de la borda
   const S = [[-0.135, 0.046, 0.038, 0.05], [-0.06, 0.052, 0.045, 0.047], [0.04, 0.052, 0.042, 0.049], [0.09, 0.042, 0.026, 0.057], [0.125, 0.022, 0.009, 0.067], [0.146, 0.002, 0.001, 0.076]];
@@ -48,6 +50,22 @@ function hull(look: Look): T.BufferGeometry {
   return fuse(out);
 }
 
+/** Casco, puente, defensas y patrona. Sirve para el tuyo y para los de los demás. */
+export function bateeiro(look: Look): T.BufferGeometry {
+  const parts = [hull(look)], WALL = look.cabin, ROOF = light(WALL) > 0.7 ? ORANGE : WHITE;
+  // puente
+  parts.push(box(0.056, 0.045, 0.062, WALL, -0.092, 0.058, 0), box(0.0575, 0.017, 0.0635, INK, -0.092, 0.071, 0), box(0.068, 0.006, 0.074, ROOF, -0.09, 0.0835, 0));
+  for (const z of [-0.0318, -0.0106, 0.0106, 0.0318]) parts.push(box(0.0585, 0.018, 0.003, WALL, -0.092, 0.071, z));
+  parts.push(tube(0.0018, 0.06, WHITE, -0.105, 0.116, 0), box(0.003, 0.003, 0.034, WHITE, -0.105, 0.132, 0), tube(0.0045, 0.03, INK, -0.118, 0.098, 0.022), box(0.012, 0.004, 0.012, '#c62a1c', -0.105, 0.147, 0));
+  // neumáticos a los costados
+  for (const s of [-1, 1]) [[-0.116, 0.052], [-0.085, 0.053], [0.066, 0.05], [0.092, 0.043]].forEach(([x, z], i) => parts.push(tint(new T.TorusGeometry(0.0095, 0.0042, 6, 12), i % 2 ? '#e8ecea' : '#30383a', x, 0.03, s * z)));
+  // patrona al timón de la grúa, con traje de aguas
+  parts.push(box(0.01, 0.02, 0.012, ORANGE, -0.048, 0.046, -0.026), box(0.0085, 0.008, 0.0085, '#e9b995', -0.048, 0.06, -0.026), box(0.0095, 0.004, 0.0095, INK, -0.048, 0.0655, -0.026));
+  // columna de la grúa y regala de proa
+  parts.push(tube(0.0065, 0.062, '#ffb000', -0.04, 0.064, 0.026), tube(0.0095, 0.008, INK, -0.04, 0.038, 0.026), tube(0.003, 0.02, INK, 0.112, 0.068, 0));
+  return fuse(parts);
+}
+
 /** Barco bateeiro: puente a popa, cubierta despejada, grúa y neumáticos viejos de defensa. */
 export class Boat {
   readonly group = new T.Group();
@@ -58,7 +76,7 @@ export class Boat {
   private bow: T.Mesh;
   private shown = '';
 
-  private body = new T.Mesh(new T.BufferGeometry(), painted());
+  private body = new T.Mesh(new T.BufferGeometry(), lit(painted(), 0.3));
   private look: Look = PLAIN_LOOK;
   /** Nombre a cada banda y, con el puerto, a popa. */
   private side = plate(512, 112);
@@ -69,7 +87,7 @@ export class Boat {
   setLook(look: Look) {
     this.look = look;
     const old = this.body.geometry;
-    this.body.geometry = this.build(look);
+    this.body.geometry = bateeiro(look);
     old.dispose();
     this.paint();
     // la letra puede no haber cargado todavía
@@ -100,21 +118,6 @@ export class Boat {
   }
   private pole = new T.Group();
   private cloth!: T.Mesh;
-
-  private build(look: Look): T.BufferGeometry {
-    const parts = [hull(look)], WALL = look.cabin, ROOF = light(WALL) > 0.7 ? ORANGE : WHITE;
-    // puente
-    parts.push(box(0.056, 0.045, 0.062, WALL, -0.092, 0.058, 0), box(0.0575, 0.017, 0.0635, INK, -0.092, 0.071, 0), box(0.068, 0.006, 0.074, ROOF, -0.09, 0.0835, 0));
-    for (const z of [-0.0318, -0.0106, 0.0106, 0.0318]) parts.push(box(0.0585, 0.018, 0.003, WALL, -0.092, 0.071, z));
-    parts.push(tube(0.0018, 0.06, WHITE, -0.105, 0.116, 0), box(0.003, 0.003, 0.034, WHITE, -0.105, 0.132, 0), tube(0.0045, 0.03, INK, -0.118, 0.098, 0.022), box(0.012, 0.004, 0.012, '#c62a1c', -0.105, 0.147, 0));
-    // neumáticos a los costados
-    for (const s of [-1, 1]) [[-0.116, 0.052], [-0.085, 0.053], [0.066, 0.05], [0.092, 0.043]].forEach(([x, z], i) => parts.push(tint(new T.TorusGeometry(0.0095, 0.0042, 6, 12), i % 2 ? '#e8ecea' : '#30383a', x, 0.03, s * z)));
-    // patrona al timón de la grúa, con traje de aguas
-    parts.push(box(0.01, 0.02, 0.012, ORANGE, -0.048, 0.046, -0.026), box(0.0085, 0.008, 0.0085, '#e9b995', -0.048, 0.06, -0.026), box(0.0095, 0.004, 0.0095, INK, -0.048, 0.0655, -0.026));
-    // columna de la grúa y regala de proa
-    parts.push(tube(0.0065, 0.062, '#ffb000', -0.04, 0.064, 0.026), tube(0.0095, 0.008, INK, -0.04, 0.038, 0.026), tube(0.003, 0.02, INK, 0.112, 0.068, 0));
-    return fuse(parts);
-  }
 
   constructor() {
     this.group.add(this.body);
@@ -183,6 +186,7 @@ export class Boat {
     const k = Math.min(1, speed / CONFIG.boat.maxSpeed);
     this.bow.visible = k > 0.08;
     (this.bow.material as T.MeshBasicMaterial).opacity = 0.75 * k;
+    (this.bow.material as T.MeshBasicMaterial).color.set('#f2fbf9').multiplyScalar(1 - 0.42 * air.night.value).lerp(ARDORA, air.ardora.value);
     this.bow.scale.set(0.9 + 0.2 * k, 0.6 + 0.5 * k, 1);
   }
 
@@ -242,12 +246,15 @@ export class Wake {
     g.setAttribute('info', this.info);
     g.setAttribute('side', new T.BufferAttribute(side, 1));
     this.mesh = new T.Mesh(g, new T.ShaderMaterial({
-      transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { t: air.t },
+      transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { t: air.t, night: air.night, ardora: air.ardora },
       vertexShader: 'attribute vec2 info;attribute float side;varying vec2 i;varying float s;varying vec2 p;void main(){i=info;s=side;p=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-      fragmentShader: `uniform float t;varying vec2 i;varying float s;varying vec2 p;
+      fragmentShader: `uniform float t,night,ardora;varying vec2 i;varying float s;varying vec2 p;
 void main(){float a=i.x,e=abs(s);float churn=.55+.45*sin(p.x*61.+3.*sin(p.y*47.+t*2.))*sin(p.y*53.-t*1.5);
 float edge=smoothstep(.62,.86,e)*(1.-smoothstep(.9,1.,e));float mid=(1.-smoothstep(.0,.5,e))*pow(1.-a,2.5);
-gl_FragColor=vec4(.95,.99,.98,i.y*(edge*.75*pow(1.-a,1.2)*(.6+.4*churn)+mid*churn*.85));}`,
+float foam=i.y*(edge*.75*pow(1.-a,1.2)*(.6+.4*churn)+mid*churn*.85);
+// ardora: azul que se apaga despacio, con chispas
+float spark=smoothstep(.93,1.,sin(p.x*173.+t*2.)*sin(p.y*191.-t*1.7));float blue=i.y*pow(1.-a,1.1)*(edge+.55*(1.-e)*(.5+.5*churn)+spark);
+gl_FragColor=mix(vec4(vec3(.95,.99,.98)*(1.-.42*night),foam),vec4(mix(vec3(.05,.42,1.),vec3(.62,.93,1.),clamp(.75*edge*churn+spark+mid*.5,0.,1.)),min(1.,blue*1.15)),ardora);}`,
     }));
     this.mesh.frustumCulled = false;
   }

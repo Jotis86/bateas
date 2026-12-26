@@ -23,7 +23,8 @@ import { dare, sharePanel } from './ui/share';
 import { earn, hasFlag } from './logros';
 import { flagDef } from './flags';
 import { Lookout } from './sim/edge';
-import { BEAST, FOGGY, INTRO, SAY, type Line } from './ui/texts';
+import { makeYear, remark, type Topic, type Year } from './render/year';
+import { BEAST, CALENDAR, FOGGY, INTRO, SAY, type Line } from './ui/texts';
 
 const params = new URLSearchParams(location.search);
 /** Tecla T: sólo en desarrollo o con ?debug en la dirección. */
@@ -166,6 +167,19 @@ function watchEdge(dt: number) {
   omen += dt / OMEN;
   if (before < SEEN && omen >= SEEN) { aside(BEAST); if (!debugUsed) win(earn({ type: 'worldEnd' }, sim)); }
   if (omen >= 1) omen = null;
+}
+// --- el calendario
+
+let year: Year = makeYear(0);
+let remarked = new Set<Topic>(), lull = 0;
+/** Obdulia comenta la época cuando no hay nada más importante que decir. */
+function watchCalendar(dt: number) {
+  lull = sim.task || sim.moored || sim.storm || sim.tide || asideLeft > 0 || omen !== null ? 0 : lull + dt;
+  if (lull < 1.5) return;
+  const r = remark(year, sim.time);
+  if (!r || remarked.has(r)) return;
+  remarked.add(r);
+  aside(CALENDAR[r]);
 }
 function win(ids: string[]) {
   for (const id of ids) {
@@ -356,6 +370,8 @@ function play(next: Sim, against: Reto | null = null) {
   wonNow = [];
   speedIndex = fogVisits = asideLeft = 0;
   lookout = new Lookout();
+  year = makeYear(sim.seed);
+  remarked = new Set();
   omen = null;
   hud.setCover(false);
   hud.clear();
@@ -489,7 +505,7 @@ function frame(now: number) {
   document.body.classList.toggle('busy', waiting());
   document.body.classList.toggle('working', !!sim.task);
   const task = sim.task;
-  sound.update({ playing: !waiting(), speed: sim.speed, storm: cover ? 0 : sim.stormy ? 1 : sim.stormComing ? 0.35 : 0, under: intro !== null ? intro > 6 : !cover && isUnder(task), lift: !waiting() && task?.kind === 'harvest' && task.lift ? task.lift.t : null }, dt);
+  sound.update({ around: cover || intro !== null ? null : view.around, playing: !waiting(), speed: sim.speed, storm: cover ? 0 : sim.stormy ? 1 : sim.stormComing ? 0.35 : 0, under: intro !== null ? intro > 6 : !cover && isUnder(task), lift: !waiting() && task?.kind === 'harvest' && task.lift ? task.lift.t : null }, dt);
   if (intro !== null) {
     intro += dt;
     const i = Math.floor(intro / CAPTION);
@@ -513,6 +529,7 @@ function frame(now: number) {
     }
     drain();
     watchEdge(dt * CONFIG.debug.speeds[speedIndex]);
+    watchCalendar(dt);
     if (!sim.task && !ended) {
       if (sim.rejectRisk() >= CONFIG.analysis.medium) tell('risk');
       for (const [k, zone] of later.splice(0)) tell(k, zone);
