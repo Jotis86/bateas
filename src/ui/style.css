@@ -9,6 +9,11 @@ h1,h2,p{margin:0}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #labels,#hud{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .lb{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;border-radius:20px;background:#fff;padding:5px 10px 3px;font-size:13px;font-weight:600;box-shadow:0 2px 6px #0b2b3355}
+.pl{position:absolute;left:0;top:0;white-space:nowrap;font-weight:600;font-size:14px;text-shadow:0 0 4px #fff,0 0 4px #fff,0 0 8px #fff}
+.under #labels,.under #arrow,.under #prompt{display:none!important}
+#veil{position:absolute;inset:0;background:#0f6a70;opacity:0}
+#depth{background:#0b2b33cc;border-radius:10px;padding:8px 16px 6px;display:none;position:absolute;left:50%;top:24px;transform:translateX(-50%);color:#fff;font-weight:600;font-size:16px}
+.under #depth{display:block}.under #toast{top:72px}
 .lb.port{background:var(--gold);border-radius:6px}
 .box{position:absolute;background:var(--paper);border-radius:12px;padding:12px 14px;box-shadow:0 2px 10px #0b2b3333}
 #top{left:16px;top:16px;width:210px}
@@ -51,20 +56,23 @@ h1,h2,p{margin:0}
 .third{width:14px;margin-left:-7px;background:#43e6a0aa}
 .cut{width:4px;margin-left:-2px}
 #debug{left:16px;bottom:16px;font-size:13px;padding:8px 12px 6px}
-#modal{position:absolute;inset:0;display:grid;place-items:center;background:#0b2b3366;pointer-events:auto;padding:16px;overflow-y:auto}
-#modal>div{background:var(--paper);border-radius:16px;padding:22px 24px;width:min(470px,100%);display:flex;flex-direction:column;gap:12px}
-#modal h1{font-size:30px;line-height:1.05;font-weight:800}
+#modal{position:absolute;inset:0;display:grid;place-items:center;background:#0b2b3340;pointer-events:auto;padding:16px;overflow-y:auto}
+#modal>div{background:var(--paper);border-radius:18px;padding:26px 26px 22px;width:min(500px,100%);display:flex;flex-direction:column;gap:14px;box-shadow:0 12px 40px #0b2b3355}
+#modal h1{font-size:34px;line-height:1.05;font-weight:800}
 #modal p{white-space:pre-line}
 #modal .alert{background:var(--shut);color:#fff;font-weight:600;border-radius:10px;padding:10px 12px 8px}
-.opts{display:flex;flex-direction:column;gap:6px}
-.opts button{display:flex;align-items:center;gap:12px;text-align:left;border:2px solid transparent;background:var(--soft);border-radius:10px;min-height:44px;padding:8px 12px 6px}
+.opts{display:flex;flex-direction:column;gap:5px;margin-top:2px}
+.opts button{display:flex;align-items:center;gap:12px;text-align:left;border:2px solid transparent;background:var(--soft);border-radius:11px;min-height:46px;padding:8px 14px 6px}
 .opts button b,.opts button small{display:block}
 .opts button:disabled{background:#f3f6f6;color:#5a7278;cursor:default}
-.opts .sel{border-color:var(--sea);background:#cfe9e9}
+.opts .sel{background:var(--ink);color:#fff}
+.opts .sel small{color:#c9dfe1}.opts .sel kbd{color:var(--gold)}
 .opts kbd{font:inherit;font-weight:800;color:var(--sea)}
-#say{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);width:min(620px,calc(100vw - 32px));pointer-events:auto;cursor:pointer}
-#say .box{position:static;display:flex;gap:14px;align-items:flex-start;padding:16px}
-#say svg{flex:none}
+#say{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);width:min(680px,calc(100vw - 32px));pointer-events:auto;cursor:pointer}
+#say .box{position:static;display:flex;gap:20px;align-items:center;padding:16px 24px 14px 16px;border-radius:26px}
+#say .face{flex:none;width:124px;height:124px;margin-top:-44px;border-radius:24px;box-shadow:0 0 0 5px #fff,0 6px 16px #0b2b3344}
+#say svg{display:block;width:100%;height:100%}
+#say .box b{font-weight:800;color:#b94f1e}
 #say p{font-size:19px;line-height:1.35;margin:2px 0 6px}
 .intro #hud>:not(#say),.intro #labels{display:none!important}
 .lb.own{background:#ffe3d3;border:2px solid #d8662f}
@@ -76,6 +84,6 @@ small{font-size:13px;color:#3c5960}
 #alerts{padding:6px;font-size:12px}
 #right{right:8px;top:8px;width:180px;padding:5px}#legend{display:none}
 #toast{top:240px;max-width:calc(100vw - 32px)}
-#say p{font-size:16px}
+#say p{font-size:16px}#say .face{width:76px;height:76px;margin-top:-30px}#say .box{gap:12px;align-items:flex-start}
 #debug{display:none}
 }

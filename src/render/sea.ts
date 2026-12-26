@@ -1,0 +1,101 @@
+import * as T from 'three';
+import { BOUNDS, shore } from '../sim/coast';
+
+/** Lo que comparten mar y cielo. */
+export const air = {
+  t: { value: 0 },
+  /** Hasta dónde llega el agua roja, en x. */
+  front: { value: -99 },
+  /** Manchas del aviso en la boca de la ría, 0 a 1: es el porcentaje anunciado, no la verdad. */
+  hint: { value: 0 },
+  /** Oscuridad y mar de temporal, 0 a 1. */
+  gloom: { value: 0 },
+  /** Lo cerca que está el frente de nubes, 0 a 1. */
+  bank: { value: 0 },
+  haze: { value: new T.Color('#cdeaf0') },
+};
+export const FOG = { near: 13, far: 34 };
+
+const NOISE = 'float n(vec2 q){return sin(q.x*1.7+sin(q.y*1.3+t*.3))*sin(q.y*1.9+sin(q.x*1.1-t*.25));}';
+
+const SEA_VERTEX = `attribute float d;varying float D;varying vec3 w;
+void main(){D=d;w=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
+// Color, brillos, orilla y agua roja son los de la maqueta; se añade lo que pide verlo de cerca:
+// rizo fino, reflejo del cielo, borreguillos, línea del frente y bruma.
+const SEA_FRAGMENT = `uniform float t,front,hint,gloom;uniform vec3 haze;varying float D;varying vec3 w;${NOISE}
+void main(){vec2 p=w.xz;vec3 v=cameraPosition-w;float far=length(v);float near=1.-smoothstep(3.,13.,far);
+vec3 c=mix(vec3(.36,.78,.76),vec3(.07,.55,.60),smoothstep(0.,.9,D));c=mix(c,vec3(.03,.39,.47),smoothstep(.8,5.,D));
+float s=sin(p.x*5.+p.y*8.+t*1.1+2.*n(p*.8))*n(p*2.3+t*.1);c+=.07*smoothstep(.55,.95,s);
+float r=n(p*7.+vec2(t*.35,0.))+.6*n(p.yx*13.-t*.3);c+=near*(.045*smoothstep(.35,1.2,r)-.03*smoothstep(.3,1.2,-r));
+c=mix(c,vec3(.9,.98,.96),.55*(1.-smoothstep(.03,.10,D+.03*sin(t*.9+p.x*3.))));
+float e=p.x+1.1*n(p*.55)+.5*n(p*1.7+4.);float b=1.-smoothstep(front-2.2,front+.4,e);
+vec3 red=mix(vec3(.62,.16,.09),vec3(.80,.32,.14),.5+.5*n(p*1.4+t*.12));
+float spot=smoothstep(.12,.5,n(p*.9+3.)+.35*n(p*2.9))*(1.-smoothstep(-9.,-4.+3.*hint,p.x+.8*n(p*.6)));
+c=mix(c,red,max(b*.82,.6*spot*smoothstep(0.,.35,hint)));
+float line=smoothstep(front-.55,front-.1,e)*(1.-smoothstep(front-.1,front+.35,e));c=mix(c,vec3(.93,.72,.55),.35*line*step(-50.,front));
+c=mix(c,vec3(.20,.31,.36),.62*gloom);
+vec2 k=p*mat2(.94,.34,-.34,.94);float swell=n(k*vec2(3.1,1.3)+vec2(-t*.8,0.));c+=gloom*.05*swell;
+float crest=.62*swell+.5*n(k*vec2(11.,4.)+vec2(-t*1.4,t*.2))+.42*n(k*vec2(29.,13.)-t*.6);c=mix(c,vec3(.86,.93,.94),gloom*.8*smoothstep(.74,.98,crest));
+float flat_=1.-abs(normalize(v).y);c=mix(c,haze,.42*pow(flat_,5.));
+c=mix(c,haze,smoothstep(${FOG.near.toFixed(1)},${FOG.far.toFixed(1)},far));gl_FragColor=vec4(c,1.);}`;
+
+export function makeSea(): T.Mesh {
+  // sigue más allá del mapa para que no se vea dónde acaba
+  const { west, east, north, south } = BOUNDS, out = 22;
+  const g = new T.PlaneGeometry(east - west + 2 * out, south - north + 2 * out, 260, 250);
+  g.rotateX(-Math.PI / 2);
+  g.translate((east + west) / 2, 0.002, (north + south) / 2);
+  const a = g.attributes.position, d = new Float32Array(a.count);
+  for (let i = 0; i < a.count; i++) d[i] = Math.abs(shore(a.getX(i), a.getZ(i)));
+  g.setAttribute('d', new T.BufferAttribute(d, 1));
+  return new T.Mesh(g, new T.ShaderMaterial({ uniforms: air, vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT }));
+}
+
+const SKY_FRAGMENT = `uniform float t,gloom,bank,hint;uniform vec3 haze;varying vec3 q;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float v(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float m(vec2 p){return .5*v(p)+.3*v(p*2.1+7.)+.2*v(p*4.3+3.);}
+void main(){vec3 d=normalize(q);float y=max(0.,d.y);
+vec3 c=mix(haze,mix(vec3(.45,.74,.84),vec3(.30,.40,.45),gloom),smoothstep(0.,.55,y));
+vec2 k=d.xz/(y+.22);float cl=smoothstep(.52,.72,m(k*1.6+vec2(t*.012,0.)))*smoothstep(.02,.16,y);
+c=mix(c,mix(vec3(1.),vec3(.52,.60,.64),gloom),.75*cl);
+float a=atan(d.z,-d.x);float side=smoothstep(2.3,.4,abs(a));
+float top=bank*(.10+.42*bank)*side;float edge=top+.07*(m(vec2(a*5.,t*.03))-.5)+.03*(v(vec2(a*17.,2.))-.5);
+float body=smoothstep(edge+.012,edge-.02,d.y)*step(.01,bank)*side;
+vec3 dark=mix(vec3(.24,.32,.38),vec3(.42,.51,.56),smoothstep(edge-.16,edge,d.y)*m(vec2(a*9.,y*22.)));
+c=mix(c,dark,.93*body);
+gl_FragColor=vec4(c,1.);}`;
+
+export function makeSky(): T.Mesh {
+  const m = new T.Mesh(
+    new T.SphereGeometry(60, 40, 24),
+    new T.ShaderMaterial({
+      side: T.BackSide, depthWrite: false, depthTest: false, uniforms: air, fragmentShader: SKY_FRAGMENT,
+      vertexShader: 'varying vec3 q;void main(){q=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}',
+    }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = -1;
+  return m;
+}
+
+/** Cortina de lluvia pegada a la cámara. */
+export function makeRain(): T.LineSegments {
+  const N = 900, a = new Float32Array(N * 6), e = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++) {
+    const x = Math.random() * 8 - 4, y = Math.random() * 4, z = Math.random() * 8 - 4;
+    a.set([x, y, z, x, y, z], i * 6);
+    e[i * 2 + 1] = 1;
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(a, 3));
+  g.setAttribute('e', new T.BufferAttribute(e, 1));
+  const m = new T.LineSegments(g, new T.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: air,
+    vertexShader: `uniform float t;attribute float e;varying float a;void main(){vec3 q=position;q.y=mod(q.y-t*5.5,4.);q.x+=q.y*.22;
+q+=vec3(cameraPosition.x,cameraPosition.y-2.4,cameraPosition.z);q+=e*vec3(.035,.16,0.);a=1.-.6*e;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
+    fragmentShader: 'uniform float gloom;varying float a;void main(){gl_FragColor=vec4(.88,.95,.97,.38*a*smoothstep(.55,1.,gloom));}',
+  }));
+  m.frustumCulled = false;
+  return m;
+}

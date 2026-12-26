@@ -1,12 +1,13 @@
 import * as T from 'three';
 import { CONFIG } from '../config';
-import type { Pose } from '../render/scene';
+import { PLACES, type Pose } from '../render/scene';
 import type { Objective } from '../sim/guide';
 import { PORTS, RAFTS, ZONES } from '../sim/places';
 import { DURATION, rankFor, type Sim, type SimEvent, type Task } from '../sim/sim';
-import { eur, plain, tons } from './format';
+import { eur, months, plain, tons } from './format';
 import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
 import { Minimap } from './minimap';
+import { OBDULIA } from './obdulia';
 
 const RECORD_KEY = 'bateas.record.v2';
 function readRecord(): number {
@@ -15,9 +16,6 @@ function readRecord(): number {
 function saveRecord(v: number) {
   try { localStorage.setItem(RECORD_KEY, String(Math.round(v))); } catch { /* modo privado: sin récord */ }
 }
-
-// Retrato provisional de Obdulia: gorro, cara y ceño
-const FACE = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0e7c86"/><circle cx="32" cy="36" r="17" fill="#f2d3bd"/><path d="M13 30a19 19 0 0 1 38 0z" fill="#d8662f"/><rect x="11" y="28" width="42" height="6" rx="3" fill="#b94f1e"/><circle cx="25" cy="39" r="2.4" fill="#0b2b33"/><circle cx="39" cy="39" r="2.4" fill="#0b2b33"/><path d="M26 47q6 3 12-1" stroke="#0b2b33" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M12 38c-4 8 0 16 6 18M52 38c4 8 0 16-6 18" stroke="#e9eef0" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
 
 const good = (q: number) => (q > 0.85 ? '¡Clavado!' : q > 0.4 ? 'Pasable' : 'Mal');
 
@@ -46,12 +44,14 @@ export class Hud {
       <section class="box" id="alerts" hidden></section></div>
       <section class="box" id="right"><p id="legend"><b class="o"></b>Tu batea <b class="d"></b>Vecina <b class="p"></b>Puerto <i>✕</i>Cerrado</p></section>
       <div id="arrow" hidden><svg viewBox="0 0 40 40" width="44" height="44"><path d="M4 8l32 12L4 32l8-12z" fill="#ffb000" stroke="#0b2b33" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
+      <div id="veil"></div>
+      <div id="depth"></div>
       <div id="toast" aria-live="polite"></div>
       <div class="box" id="task" hidden><div id="taskhead"><b id="taskname"></b><span id="tasktip"></span></div><div id="track"></div></div>
       <div class="box" id="prompt" hidden></div>
       <div class="box" id="debug"></div>
       <div id="modal" hidden></div>
-      <div id="say" hidden><div class="box">${FACE}<div><b>Obdulia</b><p id="line"></p><small id="next"></small></div></div></div>`;
+      <div id="say" hidden><div class="box"><i class="face">${OBDULIA}</i><div><b>Obdulia</b><p id="line"></p><small id="next"></small></div></div></div>`;
     hud.querySelectorAll<HTMLElement>('[id]').forEach((e) => (this.$[e.id] = e));
     this.$.right.prepend(this.map.el);
   }
@@ -59,10 +59,11 @@ export class Hud {
   /** Oculta el panel de juego durante el arranque. */
   setPlaying(on: boolean) { document.body.classList.toggle('intro', !on); }
 
-  update(sim: Sim, pose: Pose, goal: Objective, camera: T.PerspectiveCamera, dt: number, speed: number, debugUsed: boolean) {
+  update(sim: Sim, pose: Pose, goal: Objective, camera: T.PerspectiveCamera, dt: number, speed: number, debugUsed: boolean, under: boolean) {
     const $ = this.$;
     this.placeLabels(sim, pose, camera);
     this.placeArrow(goal, pose, camera);
+    this.dive(sim, under);
     this.drawTask(sim);
     this.map.draw(sim, pose, goal);
 
@@ -144,6 +145,19 @@ export class Hud {
     $.track.innerHTML = html;
   }
 
+  /** Entrar y salir del agua: un velo corto, y qué se está viendo. */
+  private dive(sim: Sim, under: boolean) {
+    const b = document.body.classList;
+    if (b.contains('under') === under) return;
+    b.toggle('under', under);
+    this.$.veil.getAnimations().forEach((a) => a.cancel());
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.$.veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+    const t = sim.task;
+    if (!under || !t) return;
+    const zone = zoneName(t.job ? t.job.spot : t.raft!.spot), size = t.kind === 'sow' ? 'cría recién atada' : t.raft ? `mejillón de ${months(t.raft.size)}` : 'mejillón de la vecina';
+    this.$.depth.textContent = `Bajo la batea, ${zone}: ${size}`;
+  }
+
   private placeLabels(sim: Sim, pose: Pose, camera: T.PerspectiveCamera) {
     const seen = new Set<string>();
     const put = (id: string, x: number, y: number, z: number, cls: string, text: string, far: number) => {
@@ -158,11 +172,14 @@ export class Hud {
       if (el.textContent !== text) el.textContent = text;
       this.v.set(x, y, z).project(camera);
       const sx = ((this.v.x + 1) / 2) * innerWidth, sy = ((1 - this.v.y) / 2) * innerHeight;
-      const show = Math.hypot(x - pose.x, z - pose.z) < far && this.v.z < 1 && sx > -60 && sx < innerWidth + 60 && sy > -20 && sy < innerHeight + 20;
+      const show = Math.hypot(x - pose.x, z - pose.z) < far && this.v.z < 1 && sx > -60 && sx < innerWidth + 60 && sy > -20 && sy < innerHeight + 20
+        // nada a medio tapar por los paneles
+        && (innerWidth <= 760 || !((sx < 310 && sy < 330) || (sx > innerWidth - 400 && sy < 235)));
       el.style.visibility = show ? 'visible' : 'hidden';
       if (show) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%)`;
     };
-    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.38, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${zoneName(r.spot)}: ${sim.closed[RAFTS[r.spot].zone] ? '✕ cerrado, ' : ''}${raftState(r)}`, 9);
+    for (const p of PLACES) put(`t${p.name}`, p.x, p.y, p.z, 'pl', p.name, 15);
+    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.37, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${zoneName(r.spot)}: ${sim.closed[RAFTS[r.spot].zone] ? '✕ cerrado, ' : ''}${raftState(r)}`, 9);
     for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', [TASK[j.task], eur(j.pay), VARIANT[j.variant], `${Math.max(0, Math.ceil(j.expires - sim.time))} s`].filter(Boolean).join(' · '), 6);
     PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}${sim.glut(i) > 0.03 ? ` · depuradora saturada −${percent(sim.glut(i))}` : ''}`, 7));
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }

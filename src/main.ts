@@ -246,10 +246,10 @@ function frame(now: number) {
     z: prev.z + (b.z - prev.z) * a,
     heading: prev.heading + (b.heading - prev.heading) * a,
   };
-  view.render(sim, shown, goal, dt, calm.matches);
-  hud.update(sim, shown, goal, view.camera, dt, CONFIG.debug.speeds[speedIndex], debugUsed);
+  const under = view.render(sim, shown, goal, dt, calm.matches);
+  hud.update(sim, shown, goal, view.camera, dt, CONFIG.debug.speeds[speedIndex], debugUsed, under);
 }
 begin();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { __sim: () => sim });
+if (import.meta.env.DEV) Object.assign(window, { __sim: () => sim, __view: view });
