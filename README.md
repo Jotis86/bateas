@@ -78,6 +78,6 @@ Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y la
 
 ## Créditos
 
-- Costa: © los colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con licencia ODbL. Posiciones de polígonos y bateas, orientativas.
+- Costa y posición de villas y aldeas: © los colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con licencia ODbL. Posiciones de polígonos y bateas, orientativas.
 - [Three.js](https://threejs.org) (MIT) y la letra [Overpass](https://overpassfont.org) (OFL).
 - Sin relación con el Consello Regulador, la Xunta ni el Intecmar.

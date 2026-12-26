@@ -5,7 +5,8 @@ import type { Sim } from '../sim/sim';
 import type { Look } from '../look';
 import { Boat, Wake } from './boat';
 import { box, fuse, painted, tint, tube } from './kit';
-import { ground, makeLand, raftGeometry } from './land';
+import { makeLand, raftGeometry } from './land';
+import { ground } from './relief';
 import { FOG, air, makeRain, makeSea, makeSky } from './sea';
 import { Underwater, isUnder } from './underwater';
 
@@ -27,6 +28,8 @@ export class View {
   private boat = new Boat();
   private wake = new Wake();
   private rain = makeRain();
+  private land = makeLand(matchMedia('(pointer:coarse)').matches);
+  private level = 0;
   private light = new T.HemisphereLight('#ffffff', '#7fa58c', 0.62 * Math.PI);
   private sun = new T.DirectionalLight('#fff1d6', 0.75 * Math.PI);
   private rafts = new T.InstancedMesh(raftGeometry(), painted(), RAFTS.length);
@@ -66,7 +69,7 @@ export class View {
     this.sun.shadow.bias = -0.001;
     this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 70 });
-    S.add(makeSky(), makeSea(), makeLand(), this.light, this.sun, this.boat.group, this.wake.mesh, this.rain);
+    S.add(makeSky(), makeSea(), this.land.group, this.light, this.sun, this.boat.group, this.wake.mesh, this.rain);
     this.addZones();
 
     const size = () => {
@@ -177,6 +180,7 @@ export class View {
   private size = () => {};
   /** 0 es la normal. Baja resolución, luego detalle bajo el agua y por último sombras. */
   setQuality(level: number) {
+    this.level = level;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, [1.75, 1.25, 1, 0.75][level]));
     this.under.detail = [1, 0.8, 0.55, 0.4][level];
     if (level === 3) this.sun.castShadow = false;
@@ -211,6 +215,7 @@ export class View {
     this.camera.lookAt(x, 0.05, z);
     // los banderines de tus bateas quedan a un palmo de esta cámara: taparían el barco
     this.showPoles(false);
+    this.land.update(this.camera.position, View.STAGE, calm, this.level);
     this.renderer.render(this.scene, this.camera);
     this.showPoles(true);
     this.camera.clearViewOffset();
@@ -246,6 +251,7 @@ export class View {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     this.showPoles(false);
+    this.land.update(cam.position, View.STAGE, true, this.level);
     this.renderer.render(this.scene, cam);
     this.showPoles(true);
     out.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
@@ -321,6 +327,7 @@ export class View {
     this.camera.position.set(x - fx * back, 0.62 * back + Math.max(0, this.camLift), z - fz * back);
     this.camera.lookAt(this.look);
     this.fresh = false;
+    this.land.update(this.camera.position, pose, calm, this.level);
     this.renderer.render(this.scene, this.camera);
     return false;
   }

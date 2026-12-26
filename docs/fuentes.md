@@ -42,8 +42,44 @@ El juego no sirve para saber si una zona está abierta. La ría de Vigo-Baiona t
 
 - **Barco.** El casco verde o rojo con franja blanca, los neumáticos de defensa, los trajes naranjas y la grúa que coloca e iza las cuerdas salen de las fotos y el texto de [7]. Las proporciones están simplificadas.
 - **Cuerdas colectoras.** Que la cría se recoja también en cuerdas colectoras aparece en [7]. Cuánta sale y cuánto ahorra es inventado.
-- **Relieve, villas y puente.** Siguen la maqueta: montes generados, no topografía real. Las Cíes se han levantado para que se reconozcan.
+- **Relieve y puente.** Siguen la maqueta: montes generados, no topografía real. Las Cíes, el monte do Castro y A Guía se han levantado para que se reconozcan.
+- **Villas.** Ver el apartado siguiente.
 - **Bajo el agua.** Tamaños y colores de la maqueta, exagerados para que se vean. Las manchas que preceden a la marea son un recurso visual, no una señal real.
+
+## Ciudades y pueblos
+
+Posiciones consultadas el 26-12-2026 en OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL) a través de Overpass; el número es el del elemento y se abre en `openstreetmap.org/node/…` o `/way/…`. La costa del juego está simplificada a 100 m, así que lo que caía en el agua o en el borde se ha corrido a tierra lo justo (`ashore` en `src/render/plan.ts`).
+
+| Sitio | Longitud, latitud | Elemento |
+| :-- | :-- | :-- |
+| Monte do Castro, fortaleza | −8.7264, 42.2321 | nodo 14170005790 |
+| O Berbés (barrio) | −8.7289, 42.2375 | nodo 11227405548 |
+| Concatedral de Santa María | −8.7260, 42.2393 | vía 331603083 |
+| Igrexa de Santiago de Vigo | −8.7180, 42.2368 | vía 186353302 |
+| A Guía, capilla | −8.7018, 42.2555 | vía 714793887 |
+| Bouzas; San Miguel de Bouzas | −8.7543, 42.2240; −8.7534, 42.2265 | nodo 2476531682; vía 136230046 |
+| Astillero de Bouzas; astillero de Teis | −8.7447, 42.2269; −8.7044, 42.2506 | vías 197443593 y 497652408 |
+| Terminal de contenedores; terminal ro-ro | −8.7088, 42.2473; −8.7521, 42.2304 | relaciones 13456267 y 13473990 |
+| Praia de Samil | −8.7777, 42.2112 | vía 31771769 |
+| Cangas; colexiata; praia de Rodeira | −8.7796, 42.2647; −8.7848, 42.2644; −8.7711, 42.2614 | nodo 247711726; vías 177595689 y 107686353 |
+| Moaña; Virxe do Carme; San Xoán de Tirán; praia | −8.7357, 42.2817; −8.7350, 42.2854; −8.7478, 42.2693; −8.7337, 42.2847 | nodo 1263362733; vías 293206281 y 282419062; nodo 11556241958 |
+| Redondela, viaducto de Madrid | de −8.6121, 42.2826 a −8.6098, 42.2802 | vía 163436310 |
+| Redondela, viaducto de Pontevedra | de −8.6109, 42.2854 a −8.6076, 42.2867 | vía 30650357 |
+| Baiona; colexiata; Monterreal (Monte do Boi) | −8.8502, 42.1195; −8.8505, 42.1180; −8.8493, 42.1249 | nodo 276090989; vías 164368369 y 46484854 |
+| Illa de San Simón; Santo Antón | −8.6286, 42.3075; −8.6296, 42.3095 | nodos 1657925199 y 1657925198 |
+| Faro de Cíes (Monte Faro) | −8.9149, 42.2141 | vía 423821606 |
+| Aldeas | 293 lugares, en `src/render/hamlets.ts` | `place=hamlet` y `village` |
+
+**Cómo son.** El viaducto de Madrid, de 1876, tiene un tramo central metálico sobre cuatro pilares de piedra y ya no se usa [8]. El de Pontevedra, de 1884, tiene pilares metálicos en el centro, accesos de sillería y sigue en servicio [9], [10]. Un puente une San Simón y Santo Antón [11].
+
+**Inventado o cambiado:**
+
+- Casas, calles, alturas, colores, árboles, coches, barcos, grúas y gaviotas son decorado: ningún edificio copia uno real, salvo por su sitio y su tipo.
+- Las iglesias, la fortaleza, la capilla, los astilleros y el faro son formas genéricas, no maquetas fieles.
+- Los viaductos se dibujan unas tres veces más largos y mucho más altos de la cuenta, para que asomen sobre los tejados. El número de pilares del de Pontevedra es inventado.
+- El faro de Cíes va en el punto más alto a menos de 500 m de su posición, porque el relieve no es el real.
+- **San Simón es sólo un dibujo.** No está en la costa simplificada, así que en las reglas del juego sigue siendo agua: no se choca con ella y se vuelve transparente al acercarse.
+- El pueblo pegado al muelle de Moaña está en Tirán, donde el juego tiene el puerto; el centro de Moaña queda más al fondo, en su sitio.
 
 ## Caderno
 
@@ -97,3 +133,7 @@ Consultadas el 26-12-2026. Cada bandera autonómica se ha comparado con lo que d
 6. Xunta de Galicia, *Orden de 14 de noviembre de 1995* (DOG 221, 17-11-1995), planes A y B: https://www.xunta.gal/dog/Publicados/1995/19951117/AnuncioAB56_es.html
    No se ha comprobado si sigue vigente.
 7. ISSGA (Xunta de Galicia), *Folla de prevención 6* (marzo de 2009): https://issga.xunta.gal/sites/default/files/biblioteca/documentos/folla-de-prevencion-6.pdf
+8. Páxinas Galegas, *Viaducto de Madrid*: https://paxinasgalegas.es/fiestas/viaducto-de-madrid-redondela-21551.html
+9. Páxinas Galegas, *Viaducto de Pontevedra*: https://www.paxinasgalegas.es/fiestas/viaducto-de-pontevedra-redondela-21597.html
+10. Turismo Rías Baixas, *Viaductos de Redondela*: https://turismoriasbaixas.com/gl/node/3271
+11. Wikipedia, *Island of San Simón*: https://en.wikipedia.org/wiki/Island_of_San_Sim%C3%B3n

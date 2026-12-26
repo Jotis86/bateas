@@ -2,31 +2,21 @@ import * as T from 'three';
 import { BOUNDS, RINGS, X, Y, shore, shoreNormal } from '../sim/coast';
 import { PORTS, RAFTS } from '../sim/places';
 import { between, makeRng } from '../sim/rng';
-import { box, fuse, painted, smooth, tint, tube } from './kit';
-
-const noise = (x: number, y: number) => 0.5 + 0.22 * Math.sin(x * 0.9 + 1.3 * Math.sin(y * 0.5)) + 0.2 * Math.sin(y * 1.1 + 1.7 * Math.sin(x * 0.45)) + 0.1 * Math.sin(x * 2.3 + y * 1.9);
-/** Altura del monte, con la fórmula de la maqueta. En el agua, 0. */
-export function ground(x: number, z: number): number {
-  const d = -shore(x, z);
-  if (d <= 0) return 0;
-  // las Cíes son estrechas y con la fórmula de la maqueta salían planas
-  const isles = x < -10 && z < 6 ? smooth(0.05, 0.6, d) * (0.45 + 0.35 * Math.sin(z * 2.2)) : 0;
-  return 0.1 + smooth(0.25, 3.6, d) * (0.25 + 1.7 * noise(x, z)) + smooth(0.1, 1, d) * 0.1 + isles;
-}
+import { box, fuse, painted, tube } from './kit';
+import { makeLandmarks } from './landmarks';
+import { TOWNS, reach, reserved, type Spot } from './plan';
+import { KNOLLS, MESH, SHELF, vertex } from './relief';
+import { air } from './sea';
+import { boatAt, makeTowns } from './town';
 
 const rnd = makeRng(77);
 
-function hills(): T.Mesh {
-  const { west, east, north, south } = BOUNDS, out = 16, cell = 0.21;
-  const w = east - west + 2 * out, h = south - north + 2 * out;
-  const g = new T.PlaneGeometry(w, h, Math.round(w / cell), Math.round(h / cell));
+function hills(): T.Object3D {
+  const g = new T.PlaneGeometry(MESH.w, MESH.h, MESH.nx, MESH.nz);
   g.rotateX(-Math.PI / 2);
-  g.translate((east + west) / 2, 0, (north + south) / 2);
+  g.translate(MESH.x + MESH.w / 2, 0, MESH.z + MESH.h / 2);
   const a = g.attributes.position;
-  for (let i = 0; i < a.count; i++) {
-    const y = ground(a.getX(i), a.getZ(i));
-    a.setY(i, y ? y - 0.02 : -0.5);
-  }
+  for (let i = 0; i < a.count; i++) a.setY(i, vertex(a.getX(i), a.getZ(i)));
   // sólo los triángulos que asoman: el resto está bajo el mar
   const ix = g.index!, keep: number[] = [];
   for (let i = 0; i < ix.count; i += 3) {
@@ -43,84 +33,42 @@ function hills(): T.Mesh {
   }
   f.setAttribute('color', new T.BufferAttribute(col, 3));
   f.computeVertexNormals();
-  const m = new T.Mesh(f, new T.MeshLambertMaterial({ vertexColors: true }));
-  m.castShadow = m.receiveShadow = true;
-  return m;
-}
-
-/** Villas de la maqueta: lon, lat, edificios, radio y altura. */
-const TOWNS = [[-8.722, 42.233, 260, 1.5, 0.42], [-8.745, 42.216, 90, 1.2, 0.25], [-8.784, 42.266, 55, 0.6, 0.18], [-8.739, 42.284, 45, 0.6, 0.16], [-8.609, 42.284, 35, 0.5, 0.16], [-8.85, 42.117, 35, 0.6, 0.15], [-8.69, 42.25, 50, 0.7, 0.2],
-  // junto a los muelles del juego, para que cada puerto tenga su pueblo detrás
-  [-8.7785, 42.2645, 26, 0.4, 0.13], [-8.747, 42.2715, 26, 0.4, 0.13]];
-
-function facade(): T.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#8fa9b1';
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) g.fillRect(8 + x * 19, 8 + y * 15, 10, 8);
-  const t = new T.CanvasTexture(c);
-  t.anisotropy = 4;
-  return t;
-}
-
-function towns(): T.Object3D {
-  const all: [number, number, number][] = [];
-  for (const [a, b, n, r, H] of TOWNS)
-    for (let i = 0; i < n; i++) {
-      const u = rnd() * 6.283, q = r * Math.sqrt(rnd()), x = X(a) + q * Math.cos(u), z = Y(b) + q * Math.sin(u);
-      // delante de cada muelle no se edifica: taparía el barco
-      if (PORTS.some((p) => Math.hypot(p.x - x, p.z - z) < 0.95)) continue;
-      if (shore(x, z) < -0.1) all.push([x, z, H * (0.35 + rnd() * 0.9)]);
+  // por cuadrículas: el monte que queda a la espalda no se dibuja
+  const tiles = new Map<string, number[]>(), mat = new T.MeshLambertMaterial({ vertexColors: true }), out = new T.Group();
+  for (let i = 0; i < q.count; i += 3) {
+    const k = `${Math.floor(q.getX(i) / 7)},${Math.floor(q.getZ(i) / 7)}`;
+    if (!tiles.has(k)) tiles.set(k, []);
+    tiles.get(k)!.push(i);
+  }
+  for (const list of tiles.values()) {
+    const part = new T.BufferGeometry();
+    for (const n of ['position', 'normal', 'color']) {
+      const from = f.attributes[n].array, to = new Float32Array(list.length * 9);
+      list.forEach((i, j) => to.set(from.slice(i * 3, i * 3 + 9), j * 9));
+      part.setAttribute(n, new T.BufferAttribute(to, 3));
     }
-  const plain = new T.MeshLambertMaterial({ color: '#ffffff' }), walls = new T.MeshLambertMaterial({ map: facade() });
-  const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), [walls, walls, plain, plain, walls, walls], all.length);
-  const low = all.filter((b) => b[2] < 0.2).length;
-  const roof = new T.InstancedMesh(new T.ConeGeometry(0.76, 1, 4, 1).rotateY(Math.PI / 4), new T.MeshLambertMaterial({ color: '#c97a52', flatShading: true }), low);
-  const o = new T.Object3D(), C = ['#ffffff', '#f6ead9', '#f2d3bd', '#e9eef0'].map((c) => new T.Color(c));
-  let k = 0;
-  all.forEach(([x, z, H], i) => {
-    const w = 0.1 + rnd() * 0.08, d = 0.1 + rnd() * 0.08, y = ground(x, z);
-    o.position.set(x, y + H / 2 - 0.05, z);
-    o.scale.set(w, H, d);
-    o.rotation.y = 0.5;
-    o.updateMatrix();
-    m.setMatrixAt(i, o.matrix);
-    m.setColorAt(i, C[i % 4]);
-    if (H >= 0.2) return;
-    o.position.y = y + H - 0.05 + 0.02;
-    o.scale.set(w, 0.04, d);
-    o.updateMatrix();
-    roof.setMatrixAt(k++, o.matrix);
-  });
-  m.castShadow = roof.castShadow = true;
-  return new T.Group().add(m, roof);
+    const m = new T.Mesh(part, mat);
+    m.castShadow = m.receiveShadow = true;
+    out.add(m);
+  }
+  return out;
 }
 
 /** Arbolado bajo cerca de la costa: da escala vista desde el barco. */
-function trees(): T.Object3D {
-  const spots: [number, number, number][] = [], { west, east, north, south } = BOUNDS;
-  for (let i = 0; i < 26000 && spots.length < 3200; i++) {
+function woods(max: number): Spot[] {
+  const spots: Spot[] = [], { west, east, north, south } = BOUNDS;
+  for (let i = 0; i < 26000 && spots.length < max; i++) {
     const x = between(rnd, west, east), z = between(rnd, north, south), d = -shore(x, z);
     if (d < 0.16 || d > 2.2 || Math.sin(x * 2.1 + 1.7 * Math.sin(z * 1.3)) + Math.sin(z * 2.7) < 0.35) continue;
-    if (PORTS.some((p) => Math.hypot(p.x - x, p.z - z) < 1)) continue;
-    if (TOWNS.some(([a, b, , r]) => Math.hypot(X(a) - x, Y(b) - z) < r * 0.95)) continue;
-    spots.push([x, z, 0.055 + rnd() * 0.06]);
+    if (PORTS.some((p) => Math.hypot(p.x - x, p.z - z) < 1) || TOWNS.some((t) => reach(t, x, z) < 1) || reserved(x, z)) continue;
+    spots.push({ x, z, s: 0.055 + rnd() * 0.06 });
   }
-  const g = fuse([tube(0.09, 0.5, '#6b5138', 0, 0.2, 0, 0, 0, 4), tint(new T.IcosahedronGeometry(0.42, 0), '#ffffff', 0, 0.72, 0)]);
-  const m = new T.InstancedMesh(g, painted(), spots.length), o = new T.Object3D(), C = ['#4d7f52', '#5b8b55', '#426f49', '#6d9a5c'].map((c) => new T.Color(c));
-  spots.forEach(([x, z, s], i) => {
-    o.position.set(x, ground(x, z) - 0.025, z);
-    o.scale.set(s, s * (1 + rnd() * 0.7), s);
-    o.rotation.y = rnd() * 6;
-    o.updateMatrix();
-    m.setMatrixAt(i, o.matrix);
-    m.setColorAt(i, C[i % 4]);
-  });
-  m.castShadow = true;
-  return m;
+  // los dos montes de Vigo van arbolados alrededor de lo que tienen en la cima
+  for (const k of KNOLLS) for (let i = 0; i < 130; i++) {
+    const a = rnd() * 6.283, q = between(rnd, k.name === 'A Guía' ? 0.13 : 0.19, k.name === 'A Guía' ? 0.24 : 0.32), x = k.x + q * Math.cos(a), z = k.z + q * Math.sin(a);
+    if (shore(x, z) < -0.06) spots.push({ x, z, s: 0.045 + rnd() * 0.03 });
+  }
+  return spots;
 }
 
 function bridge(): T.Object3D {
@@ -153,7 +101,11 @@ function port(p: { x: number; z: number }): T.Object3D {
   // barquitas amarradas
   for (const [z, c] of [[-0.3, '#d8662f'], [-0.38, '#0e7c86']] as const) parts.push(box(0.09, 0.02, 0.036, c, 0.21, 0.015, z), box(0.07, 0.006, 0.024, '#f5f1e6', 0.21, 0.026, z));
   // nave de la lonja en la orilla
-  const s = land + 0.12, q = -0.52;
+  // se busca el primer sitio donde toda la planta pise tierra
+  const c = -nx, k = nz, dry = (a: number, b: number) => shore(p.x + a * c + b * k, p.z + a * -k + b * c) < -0.025;
+  let s = land + 0.12, q = -0.52;
+  find: for (const v of [-0.52, 0.46, -0.6, 0.54]) for (let u = land + 0.02; u < land + 0.3; u += 0.02)
+    if ([-0.08, 0.08].every((a) => [-0.15, 0, 0.15].every((b) => dry(u + a, v + b)))) { s = u; q = v; break find; }
   parts.push(box(0.13, 0.07, 0.26, '#f5f1e6', s, 0.14, q), box(0.004, 0.03, 0.2, '#0e7c86', s - 0.066, 0.13, q));
   for (const e of [-1, 1]) parts.push(box(0.082, 0.008, 0.28, '#c97a52', s + e * 0.034, 0.192, q, 0, 0, -e * 0.5));
   const m = new T.Mesh(fuse(parts), painted());
@@ -167,18 +119,28 @@ function port(p: { x: number; z: number }): T.Object3D {
   return g;
 }
 
-/** Costa, montes, villas, arbolado, puente y puertos. No cambia en toda la partida. */
-export function makeLand(): T.Group {
+export interface Land { group: T.Group; update(eye: T.Vector3, boat: { x: number; z: number }, calm: boolean, level: number): void }
+
+/** Costa, montes, villas, arbolado, puente y puertos. Sólo se mueven coches, barcas y gaviotas. */
+export function makeLand(lite: boolean): Land {
   const g = new T.Group();
   const mats = [new T.MeshLambertMaterial({ color: '#8fb573' }), new T.MeshLambertMaterial({ color: '#dcc9a0' })];
   for (const ring of RINGS) {
-    const m = new T.Mesh(new T.ExtrudeGeometry(new T.Shape(ring.map(([x, z]) => new T.Vector2(x, -z))), { depth: 0.11, bevelEnabled: false }), mats);
+    const m = new T.Mesh(new T.ExtrudeGeometry(new T.Shape(ring.map(([x, z]) => new T.Vector2(x, -z))), { depth: SHELF, bevelEnabled: false }), mats);
     m.rotation.x = -Math.PI / 2;
     m.receiveShadow = true;
     g.add(m);
   }
-  g.add(hills(), towns(), trees(), bridge(), ...PORTS.map(port));
-  return g;
+  const towns = makeTowns(lite, woods(lite ? 1800 : 3200)), marks = makeLandmarks();
+  g.add(hills(), towns.group, marks.group, bridge(), ...PORTS.map(port));
+  return {
+    group: g,
+    update(eye, boat, calm, level) {
+      boatAt.value.set(boat.x, boat.z);
+      towns.update(air.t.value, eye, calm, level);
+      marks.update(boat);
+    },
+  };
 }
 
 /** Una batea: largueros, travesaños, flotadores y las cuerdas atadas. Medidas de la maqueta, con más detalle. */

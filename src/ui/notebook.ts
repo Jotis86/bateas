@@ -101,7 +101,7 @@ export function notebook(): HTMLElement {
 export function credits(): HTMLElement {
   const box = node('div', '', 'credits');
   const p = (title: string, ...rest: (string | Node)[]) => { const q = node('p'); q.append(node('b', `${title}. `), ...rest); box.append(q); };
-  p('Costa', 'Datos de © los colaboradores de ', link('OpenStreetMap', 'https://www.openstreetmap.org/copyright'), ', con licencia ODbL. Simplificada para el juego.');
+  p('Costa y lugares', 'Datos de © los colaboradores de ', link('OpenStreetMap', 'https://www.openstreetmap.org/copyright'), ', con licencia ODbL. Simplificada para el juego.');
   p('Polígonos y bateas', 'Posiciones orientativas. No valen para navegar.');
   p('Inventado', 'Mareas rojas, cierres, precios, contratos, temporales, vecinas y Obdulia. No sirve para saber si una zona está abierta ni si un mejillón se puede comer.');
   p('Relieve y villas', 'Generados; no son la topografía real.');
