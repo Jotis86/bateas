@@ -17,7 +17,7 @@ export const STRATEGIES = {
 } as const;
 export type Strategy = keyof typeof STRATEGIES;
 
-interface Goal { target: Target; value: number; seconds: number; is: (sim: Sim) => boolean }
+interface Goal { port?: number; target: Target; value: number; seconds: number; is: (sim: Sim) => boolean }
 const SECONDS: Record<TaskKind, number> = { sow: 7, split: 8, harvest: 10, sample: 3.5, reinforce: 4.5 };
 const MONTH = C.time.secondsPerMonth;
 
@@ -48,6 +48,7 @@ export class Player {
     if (sim.task) return out;
     this.goal ??= this.choose(sim);
     if (!this.goal) return out;
+    if (this.goal.is(sim) && this.s.reacts && this.goal.port !== undefined) this.throwRisky(sim, this.goal.port);
     if (this.goal.is(sim)) return { ...out, action: Math.floor(sim.time * 20) % 2 === 0 };
     // corregir el rumbo 20 veces por segundo basta
     if (this.tick++ % 3 === 0 || !this.held) this.held = steer(sim, this.goal.target);
@@ -102,7 +103,6 @@ export class Player {
   }
 
   private port(sim: Sim, port: number) {
-    if (this.s.reacts) this.throwRisky(sim, port);
     if (this.s.contracts) {
       if (sim.offer && !sim.contract && this.likes(sim, sim.offer)) sim.sign();
       sim.deliver();
@@ -199,7 +199,7 @@ export class Player {
       if (c && mine > 0 && c.port === index) value = mine * (C.market.cannery + c.bonus / c.kg);
       else if (!(c && mine > 500)) value = Math.max(sim.quote(index, 'depurator').money, sim.quote(index, 'cannery').money);
       if (this.s.contracts && sim.offer && !sim.contract && this.likes(sim, sim.offer)) value += sim.offer.bonus * 0.5;
-      if (value > 0) goals.push({ target: portTarget(index), value, seconds: 1, is: (s) => { const q = s.reachable(); return q?.kind === 'port' && q.index === index; } });
+      if (value > 0) goals.push({ port: index, target: portTarget(index), value, seconds: 1, is: (s) => { const q = s.reachable(); return q?.kind === 'port' && q.index === index; } });
     });
     let best: Goal | null = null, m = 0;
     for (const g of goals) {

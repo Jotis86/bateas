@@ -442,8 +442,9 @@ export class Sim {
   /** Bodega que ya pasó el análisis en esta visita. */
   private passed: Lot[] | null = null;
 
-  /** Tirar un lote por la borda. */
+  /** Tirar un lote por la borda. En puerto ya es tarde. */
   dump(index: number) {
+    if (this.moored?.kind === 'port') return;
     const [l] = this.cargo.splice(index, 1);
     if (!l) return;
     this.stats.dumpedKg += l.kg;
@@ -476,7 +477,8 @@ export class Sim {
     this.events.push({ type: 'crew', task });
     return true;
   }
-  private ease(task: TaskKind, job: Job | null) { return !job && this.crew === task ? C.upgrades.crew.ease : 1; }
+  /** Cuánto ensancha los aciertos el marinero en esta tarea. */
+  ease(task: TaskKind, job: Job | null) { return !job && this.crew === task ? C.upgrades.crew.ease : 1; }
 
   sign(): boolean {
     if (this.moored?.kind !== 'port' || !this.offer || this.contract) return false;
@@ -526,7 +528,12 @@ export class Sim {
   skipMonth() {
     if (this.moored?.kind !== 'port' || this.over) return;
     const end = Math.min(DURATION, (this.month + 1) * C.time.secondsPerMonth);
-    while (this.time < end - 1e-6 && !this.over) this.advanceTime(Math.min(0.5, end - this.time));
+    while (this.time < end - 1e-6 && !this.over) {
+      const n = this.events.length;
+      this.advanceTime(Math.min(0.5, end - this.time));
+      // un aviso te despierta: nadie pierde cuerdas por dormir
+      if (this.events.slice(n).some((e) => e.type === 'tideWarning' || e.type === 'stormWarning')) return;
+    }
   }
 
   // --- paso de tiempo

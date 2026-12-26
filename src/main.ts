@@ -8,7 +8,7 @@ import { View, type Pose } from './render/scene';
 import { objective } from './sim/guide';
 import { Sim, type SimEvent } from './sim/sim';
 import { Hud } from './ui/hud';
-import { jobMenu, portMenu, raftMenu, zoneName, type Menu } from './ui/menus';
+import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
 import { INTRO, SAY, type Line } from './ui/texts';
 
 const params = new URLSearchParams(location.search);
@@ -36,6 +36,10 @@ let ended = false;
 let intro: number | null = null;
 /** Frases pendientes. Mientras haya una, el juego espera. */
 let lines: string[] = [];
+/** Lo que Obdulia dirá en cuanto sueltes la tarea: no te corta a media cuerda. */
+let later: Line[] = [];
+let holdOpen = false;
+let page: Page = 'main';
 
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
 const hud = new Hud(debug);
@@ -45,7 +49,7 @@ document.getElementById('hud')!.addEventListener('click', (e) => {
 });
 document.getElementById('view')!.addEventListener('click', () => { if (intro !== null) skipIntro(); });
 
-const inMenu = () => ended || paused || (!!sim.moored && !sim.task);
+const inMenu = () => ended || paused || holdOpen || (!!sim.moored && !sim.task);
 const waiting = () => intro !== null || lines.length > 0 || inMenu();
 
 function onKey(code: string) {
@@ -54,7 +58,8 @@ function onKey(code: string) {
   } else if (lines.length) {
     if (code === 'Space' || code === 'Enter') nextLine();
   } else if (code === 'KeyP' && !ended) togglePause();
-  else if (inMenu()) hud.menuKey(code);
+  else if (inMenu()) hud.menuKey(code === 'KeyB' && holdOpen ? 'Escape' : code);
+  else if (code === 'KeyB' && !sim.task) { holdOpen = true; showMenu(); }
   else if (code === 'KeyT' && debug) {
     speedIndex = (speedIndex + 1) % CONFIG.debug.speeds.length;
     debugUsed = true;
@@ -65,6 +70,10 @@ function onKey(code: string) {
 
 function tell(line: Line, zone = '') {
   if (told.has(line)) return;
+  if (sim.task) {
+    if (!later.includes(line)) later.push(line);
+    return;
+  }
   told.add(line);
   saveTold();
   lines.push(SAY[line](zone));
@@ -87,16 +96,20 @@ function resume() {
 
 // --- menús
 
+/** Al cambiar de página, la selección vuelve arriba. */
+let keep0 = true;
 function showMenu(keep = false) {
   const at = sim.moored;
   let menu: Menu | null = null;
   if (ended) menu = hud.endMenu(sim, debugUsed, restart);
   else if (paused) menu = pauseMenu();
-  else if (at && !sim.task) menu = at.kind === 'port' ? portMenu(sim, at.index) : at.kind === 'raft' ? raftMenu(sim, sim.rafts[at.index]) : jobMenu(sim, at.id);
+  else if (holdOpen) menu = holdMenu(sim, () => { holdOpen = false; });
+  else if (at && !sim.task) menu = at.kind === 'port' ? portMenu(sim, at.index, page, (p) => { page = p; keep0 = false; }) : at.kind === 'raft' ? raftMenu(sim, sim.rafts[at.index]) : jobMenu(sim, at.id);
   if (!menu) return hud.closeMenu();
+  keep0 = true;
   hud.openMenu(menu, (closes) => {
     if (closes) hud.closeMenu();
-    else if (!lines.length) showMenu(true);
+    else if (!lines.length) showMenu(keep0);
     sim.ignoreHeld();
     drain();
   }, keep);
@@ -122,7 +135,9 @@ function togglePause() {
 function restart() {
   sim = new Sim(newSeed());
   prev = pose();
-  paused = ended = debugUsed = false;
+  paused = ended = debugUsed = holdOpen = false;
+  page = 'main';
+  later = [];
   speedIndex = 0;
   lines = [];
   hud.hush();
@@ -149,7 +164,7 @@ const startLine = () => tell('start', zoneName(sim.rafts[0].spot));
 
 function drain() {
   for (const e of sim.drainEvents()) {
-    hud.handle(e);
+    hud.handle(e, sim);
     explain(e);
     if (e.type === 'over') {
       ended = true;
@@ -161,19 +176,25 @@ function drain() {
 }
 function explain(e: SimEvent) {
   if (e.type === 'moored') {
+    page = 'main';
     if (e.spot.kind === 'port') tell('port');
     else if (e.spot.kind === 'job') tell('job');
     else {
       const k = sim.tasksFor(sim.rafts[e.spot.index]);
-      if (k.includes('split')) tell('split');
-      else if (k.length) tell(k[0]);
+      const first = (['split', 'harvest', 'sow'] as const).find((q) => k.includes(q));
+      if (first) tell(first);
     }
     if (!lines.length) showMenu();
   }
   if (e.type === 'holdFull') tell('holdFull');
   if (e.type === 'credit') tell('credit');
   if (e.type === 'taskDone' && e.task === 'sow' && !e.job) tell('sown');
-  if (e.type === 'cast' && sim.jobs.length) tell('jobs');
+  if (e.type === 'jobOpen') tell('jobs');
+  if (e.type === 'offer') tell('contract');
+  if (e.type === 'stormWarning') tell('storm');
+  if (e.type === 'tideWarning') tell('tide');
+  if (e.type === 'rejected') tell('rejected');
+  if (e.type === 'month') for (const k of ['upgrades', 'crew', 'sample'] as const) if (e.month === CONFIG.unlock[k]) tell(k);
   if (e.type === 'splitLate' || e.type === 'overripe') tell(e.type, zoneName(sim.rafts[e.raft].spot));
   if (e.type === 'bought' && e.upgrade === 'raft') tell('raft', zoneName(sim.rafts[sim.rafts.length - 1].spot));
   if (e.type === 'finalWarning') {
@@ -213,6 +234,10 @@ function frame(now: number) {
       if (sim.clockStopped || sim.over) pending = 0;
     }
     drain();
+    if (!sim.task && !ended) {
+      if (sim.rejectRisk() >= CONFIG.analysis.medium) tell('risk');
+      for (const k of later.splice(0)) tell(k);
+    }
   }
   // interpola entre los dos últimos pasos: sin tirones en pantallas de 120 Hz
   const a = pending / STEP, b = sim.boat, goal = objective(sim);

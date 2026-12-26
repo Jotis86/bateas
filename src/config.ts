@@ -144,7 +144,7 @@ export const CONFIG = {
   rough: { beat: 0.16, cut: 0.06, lift: 0.06 },
 
   /** Mes (desde 0) en que aparece cada novedad: nunca dos en el mismo. */
-  unlock: { sow: 1, split: 2, upgrades: 3, contracts: 4, jobs: 5, storm: 6, sample: 7, tide: 8, crew: 9 },
+  unlock: { sow: 1, split: 2, upgrades: 3, contracts: 4, jobs: 5, storm: 6, tide: 8, crew: 9, sample: 10 },
 
   tide: {
     /** Episodios de verdad y falsas alarmas por partida. */

@@ -9,9 +9,9 @@ const seeds = Array.from({ length: 400 }, (_, i) => i + 1);
 const games = seeds.map((s) => new Sim(s));
 const tides = games.flatMap((g) => g.tides);
 /** Una partida parada justo antes de un episodio de verdad que cierra el polígono de tu primera batea. */
-function beforeTide() {
+function beforeTide(from = 0) {
   for (const s of seeds) {
-    const sim = new Sim(s), zone = RAFTS[sim.rafts[0].spot].zone, t = sim.tides.find((q) => q.closes[zone]);
+    const sim = new Sim(s), zone = RAFTS[sim.rafts[0].spot].zone, t = sim.tides.find((q) => q.closes[zone] && q.warnAt >= from * MONTH);
     if (!t) continue;
     sim.time = t.warnAt - 0.01;
     sim.month = Math.floor(sim.time / MONTH);
@@ -79,7 +79,7 @@ describe('marea roja', () => {
     expect(sim.tasksFor(sim.rafts[0])).toContain('harvest');
   });
   it('la muestra cuesta y mueve la probabilidad', () => {
-    const { sim } = beforeTide();
+    const { sim } = beforeTide(C.unlock.sample);
     run(sim, 1);
     const money = (sim.money = 5000), p = sim.tideChance;
     moorRaft(sim, 0);
@@ -141,6 +141,14 @@ describe('temporal', () => {
     expect(e.some((q) => q.type === 'storm')).toBe(true);
     return sim.rafts[0].ropes;
   };
+  it('dormir en puerto no se salta un aviso', () => {
+    const sim = new Sim(1);
+    later(sim, C.unlock.storm);
+    moorAt(sim, PORTS[0]);
+    sim.skipMonth();
+    expect(sim.time).toBeLessThan((C.unlock.storm + 1) * MONTH - 1);
+    expect(sim.stormComing).toBe(true);
+  });
   it('suelta cuerdas si no refuerzas; si refuerzas, no', () => {
     expect(storm(false)).toBeLessThan(C.raft.ropes);
     expect(storm(true)).toBe(C.raft.ropes);

@@ -27,6 +27,7 @@ export function objective(sim: Sim): Objective {
   if (!learned.has('harvest') && !stats.sales) return at(rafts[0], `Cosecha tu batea de ${zoneOf(rafts[0])}: ya está lista`, true);
   if (!stats.sales) return port('Lleva el mejillón a puerto y véndelo', true);
   if (!learned.has('sow')) {
+    if (!sim.unlocked('sow')) return port('La cría llega el mes que viene: duerme en puerto', true);
     const r = rafts[1].stage === 'empty' ? rafts[1] : can('sow');
     if (r) return at(r, `Siembra tu batea vacía de ${zoneOf(r)}`, true);
   }
@@ -35,18 +36,36 @@ export function objective(sim: Sim): Objective {
     if (r) return at(r, `Desdobla la cría de ${zoneOf(r)}: ya va apretada`, true);
   }
 
+  // imprevistos: tienen hora
+  const near = (l: Raft[]) => l.reduce<Raft | null>((a, r) => {
+    const d = (q: Raft) => Math.hypot(RAFTS[q.spot].x - sim.boat.x, RAFTS[q.spot].z - sim.boat.z);
+    return !a || d(r) < d(a) ? r : a;
+  }, null);
+  const loose = near(rafts.filter((r) => sim.tasksFor(r).includes('reinforce')));
+  if (loose) return at(loose, `Refuerza ${zoneOf(loose)} antes del temporal`);
+  const risky = sim.holdFull ? null : near(rafts.filter((r) => r.size >= cycle.depuratorFrom && sim.tasksFor(r).includes('harvest') && sim.zoneRisk(RAFTS[r.spot].zone) > 0.35));
+  if (risky) return at(risky, `Cosecha en ${zoneOf(risky)} antes de que lo cierren`);
+  const c = sim.contract;
+  if (c) {
+    const need = c.kg - c.delivered - sim.contractKg();
+    const fits = need > 1 && !sim.holdFull ? near(rafts.filter((r) => sim.fits(r.size) && sim.tasksFor(r).includes('harvest'))) : null;
+    if (fits) return at(fits, `Cosecha en ${zoneOf(fits)} para el contrato`);
+    if (sim.contractKg() > 1) return { text: `Entrega el contrato en ${PORTS[c.port].name}`, x: PORTS[c.port].x, z: PORTS[c.port].z, guided: false };
+  }
+
   // libre: lo que más pierdes si no lo haces
   if (sim.cargoFill > 0.7) return port('Bodega cargada: a vender');
-  const late = rafts.find((r) => r.stage !== 'empty' && r.size >= cycle.bestFrom + 1);
+  const late = rafts.find((r) => r.stage !== 'empty' && r.size >= cycle.bestFrom + 1 && sim.tasksFor(r).includes('harvest'));
   if (late) return at(late, `Cosecha en ${zoneOf(late)} antes de que se desprenda`);
   const split = can('split');
   if (split) return at(split, `Desdobla en ${zoneOf(split)}`);
-  const ripe = rafts.find((r) => r.stage !== 'empty' && r.size >= cycle.bestFrom);
+  const ripe = rafts.find((r) => r.size >= cycle.bestFrom && sim.tasksFor(r).includes('harvest'));
   if (ripe) return at(ripe, `Cosecha en ${zoneOf(ripe)}: está en su mejor momento`);
   const empty = can('sow');
   if (empty) return at(empty, `Siembra en ${zoneOf(empty)}: vacía no da nada`);
   if (sim.cargo.length) return port('Vende lo que llevas a bordo');
-  const cost = Math.min(...(['motor', 'hold', 'raft'] as const).map((u) => sim.upgradeCost(u) ?? Infinity));
+  if (sim.offer) return port(`La conservera ofrece contrato: míralo en puerto`);
+  const cost = !sim.unlocked('upgrades') ? Infinity : Math.min(...(['motor', 'hold', 'raft', 'crane'] as const).map((u) => sim.upgradeCost(u) ?? Infinity));
   if (sim.money >= cost + CONFIG.raft.seedCost && sim.timeLeft > 6 * CONFIG.time.secondsPerMonth) return port('Tienes cuartos: mira las mejoras en puerto');
-  return job() ?? port('Pasa por puerto a ver los precios');
+  return job() ?? port('Nada urgente: puedes dormir en puerto');
 }

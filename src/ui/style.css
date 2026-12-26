@@ -21,6 +21,10 @@ h1,h2,p{margin:0}
 #top.last #time i{background:var(--shut)}
 #goal{left:16px;top:178px;width:210px;border-left:6px solid var(--gold)}
 #goal p{font-weight:800;line-height:1.25}
+#alerts{left:16px;top:270px;width:210px;display:flex;flex-direction:column;gap:6px;padding:10px;font-size:14px;font-weight:600}
+#alerts p{padding:6px 9px 4px;border-radius:8px;background:var(--soft)}
+#alerts .warn{background:#ffe2a3}#alerts .bad{background:var(--shut);color:#fff}
+#legend i{font-style:normal;font-weight:800;color:var(--shut);margin:0 4px 0 9px}
 #right{right:16px;top:16px;width:300px;padding:8px}
 #right canvas{display:block;width:100%;border-radius:8px}
 #legend{font-size:13px;margin-top:7px;text-align:center}
@@ -66,6 +70,7 @@ small{font-size:13px;color:#3c5960}
 @media(max-width:760px){
 #top{left:8px;top:8px;width:150px;padding:8px 10px}#money{font-size:22px}
 #goal{left:8px;top:142px;width:150px;padding:8px 10px;font-size:14px}
+#alerts{left:8px;top:225px;width:150px;padding:6px;font-size:12px}
 #right{right:8px;top:8px;width:180px;padding:5px}#legend{display:none}
 #toast{top:240px;max-width:calc(100vw - 32px)}
 #say p{font-size:16px}

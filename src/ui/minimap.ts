@@ -44,6 +44,29 @@ export class Minimap {
   draw(sim: Sim, pose: Pose, goal: { x: number; z: number }) {
     const { g } = this, u = this.el.width / 300;
     g.drawImage(this.land, 0, 0);
+    // agua roja, hasta donde ha llegado
+    const f = Math.min(this.el.width, this.at(sim.front, 0)[0]);
+    if (f > 0) {
+      g.fillStyle = '#c0391f80';
+      g.fillRect(0, 0, f, this.el.height);
+    }
+    // cerrados: aspa y borde, para no depender del color
+    ZONES.forEach((z, i) => {
+      if (!sim.closed[i]) return;
+      const w = z.hw * this.k, h = z.hh * this.k;
+      g.save();
+      g.translate(...this.at(z.x, z.z));
+      g.rotate(-z.rot);
+      g.fillStyle = '#c62a1c';
+      g.fillRect(-w, -h, 2 * w, 2 * h);
+      g.beginPath();
+      g.rect(-w, -h, 2 * w, 2 * h);
+      g.moveTo(-w, -h); g.lineTo(w, h); g.moveTo(w, -h); g.lineTo(-w, h);
+      g.strokeStyle = '#fff';
+      g.lineWidth = 1.5 * u;
+      g.stroke();
+      g.restore();
+    });
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = `800 ${10 * u}px Overpass, sans-serif`;

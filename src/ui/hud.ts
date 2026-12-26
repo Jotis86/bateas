@@ -2,10 +2,10 @@ import * as T from 'three';
 import { CONFIG } from '../config';
 import type { Pose } from '../render/scene';
 import type { Objective } from '../sim/guide';
-import { PORTS, RAFTS } from '../sim/places';
+import { PORTS, RAFTS, ZONES } from '../sim/places';
 import { DURATION, rankFor, type Sim, type SimEvent, type Task } from '../sim/sim';
 import { eur, plain, tons } from './format';
-import { TASK, raftState, zoneName, type Menu } from './menus';
+import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
 import { Minimap } from './minimap';
 
 const RECORD_KEY = 'bateas.record.v2';
@@ -43,7 +43,8 @@ export class Hud {
         <div class="bar" id="fill"><i></i></div>
       </section>
       <section class="box" id="goal"><small>Objetivo</small><p id="goaltext"></p></section>
-      <section class="box" id="right"><p id="legend"><b class="o"></b>Tu batea <b class="d"></b>Vecina <b class="p"></b>Puerto</p></section>
+      <section class="box" id="alerts" hidden></section>
+      <section class="box" id="right"><p id="legend"><b class="o"></b>Tu batea <b class="d"></b>Vecina <b class="p"></b>Puerto <i>✕</i>Cerrado</p></section>
       <div id="arrow" hidden><svg viewBox="0 0 40 40" width="44" height="44"><path d="M4 8l32 12L4 32l8-12z" fill="#ffb000" stroke="#0b2b33" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
       <div id="toast" aria-live="polite"></div>
       <div class="box" id="task" hidden><div id="taskhead"><b id="taskname"></b><span id="tasktip"></span></div><div id="track"></div></div>
@@ -62,7 +63,7 @@ export class Hud {
     const $ = this.$;
     this.placeLabels(sim, pose, camera);
     this.placeArrow(goal, pose, camera);
-    this.drawTask(sim.task);
+    this.drawTask(sim);
     this.map.draw(sim, pose, goal);
 
     // el texto no necesita ir a 60 fps
@@ -78,6 +79,7 @@ export class Hud {
     $.hold.textContent = `Bodega ${tons(sim.cargoKg)} de ${plain(sim.hold / 1000)}`;
     ($.fill.firstElementChild as HTMLElement).style.width = `${100 * sim.cargoFill}%`;
     $.goaltext.textContent = goal.text;
+    this.drawAlerts(sim);
     const spot = sim.moored || sim.over ? null : sim.reachable();
     $.prompt.hidden = !spot;
     if (spot) {
@@ -85,31 +87,58 @@ export class Hud {
       const html = `<kbd>Espacio</kbd>${what}`;
       if ($.prompt.innerHTML !== html) $.prompt.innerHTML = html;
     }
-    $.debug.textContent = `WASD o flechas: navegar · P: pausa${this.debug ? ` · T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
+    $.debug.textContent = `WASD o flechas: navegar · B: bodega · P: pausa${this.debug ? ` · T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
   }
 
-  private drawTask(t: Task | null) {
-    const $ = this.$, C = CONFIG;
+  /** Lo que tiene hora: temporal, marea, contrato y carga sospechosa. */
+  private drawAlerts(sim: Sim) {
+    const clock = (t: number) => { const s = Math.max(0, Math.ceil(t - sim.time)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    const list: [string, string][] = [], storm = sim.storm, tide = sim.tide, c = sim.contract;
+    if (storm) {
+      const n = sim.rafts.filter((r) => r.stage !== 'empty' && !r.reinforced).length;
+      list.push(sim.stormComing ? ['bad', `Temporal en ${clock(storm.start)}. ${n ? `Sin reforzar: ${n}` : 'Todo reforzado'}`] : ['bad', 'Temporal: vas más lento']);
+    }
+    if (tide) {
+      const n = sim.closed.filter(Boolean).length;
+      list.push(this.isWarning(sim) ? ['warn', `Suben las microalgas: ${percent(sim.tideChance)} de marea roja`] : ['bad', `Marea roja: ${n} ${n === 1 ? 'polígono cerrado' : 'polígonos cerrados'}`]);
+    }
+    if (c) list.push(['', `Contrato en ${PORTS[c.port].name}: ${tons(c.delivered + sim.contractKg())} de ${tons(c.kg)} · ${clock(c.until)}`]);
+    if (sim.rejectRisk() > 0) lotText(sim).forEach((t, i) => list.push([{ low: '', medium: 'warn', high: 'bad' }[sim.riskLevel(sim.lotRisk(sim.cargo[i]))], t]));
+    this.$.alerts.hidden = !list.length;
+    const key = JSON.stringify(list);
+    if (key === this.alertKey) return;
+    this.alertKey = key;
+    this.$.alerts.replaceChildren(...list.map(([cls, text]) => { const p = document.createElement('p'); p.className = cls; p.textContent = text; return p; }));
+  }
+  private alertKey = '';
+  private isWarning(sim: Sim) { return !!sim.tide && sim.time < sim.tide.start; }
+
+  private drawTask(sim: Sim) {
+    const $ = this.$, C = CONFIG, t: Task | null = sim.task;
     $.task.hidden = !t;
     if (!t) return;
     let tip: string, html: string;
-    if (t.kind === 'sow') {
+    const wide = `transform:scaleX(${sim.ease(t.kind, t.job)})`;
+    if (t.kind === 'sample') {
+      tip = 'Llenando el bote…';
+      html = `<div class="good" style="left:0;width:${Math.min(100, (100 * t.t) / C.sample.seconds)}%"></div>`;
+    } else if (t.kind !== 'split' && t.kind !== 'harvest') {
       tip = 'Espacio cuando el nudo pase por la marca';
-      html = '<div class="line" style="left:20%"></div>' + t.hits.map((h, i) => {
-        const x = 20 + (C.sow.lead + i * C.sow.interval - t.t) * 32;
+      html = '<div class="line" style="left:20%;' + wide + '"></div>' + t.hits.map((h, i) => {
+        const x = 20 + (t.beats[i] - t.t) * 32;
         return x < -5 || x > 105 ? '' : `<i class="knot ${h === null ? '' : h > 0.4 ? 'ok' : 'ko'}" style="left:${x}%"></i>`;
       }).join('');
     } else if (t.kind === 'split') {
       tip = `Espacio en cada marca · Cuerda ${t.rope + 1} de ${C.split.ropes}`;
-      const at = Math.max(0, t.t / C.split.sweep) * 100;
-      html = `<div class="rope"></div>${[1, 2].map((k) => `<div class="third" style="left:${(k * 100) / 3}%"></div>`).join('')}`
+      const at = Math.max(0, t.at) * 100;
+      html = `<div class="rope"></div>${[1, 2].map((k) => `<div class="third" style="left:${(k * 100) / 3}%;${wide}"></div>`).join('')}`
         + t.cuts.map((c, i) => `<div class="cut ${t.scores[t.rope * 2 + i] > 0.4 ? 'ok' : 'ko'}" style="left:${c * 100}%"></div>`).join('')
         + `<div class="mark" style="left:${at}%"></div>`;
     } else {
       tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio · Quedan ${t.left} · Navega para irte`;
       html = t.lift ? `<div class="good" style="left:${t.lift.lo * 100}%;width:${(t.lift.hi - t.lift.lo) * 100}%"></div><div class="mark" style="left:${t.lift.t * 100}%"></div>` : '';
     }
-    $.taskname.textContent = TASK[t.kind];
+    $.taskname.textContent = TASK[t.kind] + (t.rough ? ' con mala mar' : '');
     $.tasktip.textContent = tip;
     $.track.innerHTML = html;
   }
@@ -132,8 +161,8 @@ export class Hud {
       el.style.visibility = show ? 'visible' : 'hidden';
       if (show) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%)`;
     };
-    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.38, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${zoneName(r.spot)}: ${raftState(r)}`, 9);
-    for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', `${TASK[j.task]} · ${eur(j.pay)}`, 6);
+    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.38, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${zoneName(r.spot)}: ${sim.closed[RAFTS[r.spot].zone] ? '✕ cerrado, ' : ''}${raftState(r)}`, 9);
+    for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', [TASK[j.task], eur(j.pay), VARIANT[j.variant], `${Math.max(0, Math.ceil(j.expires - sim.time))} s`].filter(Boolean).join(' · '), 6);
     PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}`, 7));
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
   }
@@ -160,15 +189,34 @@ export class Hud {
     setTimeout(() => p.remove(), 2600);
   }
 
-  handle(e: SimEvent) {
+  handle(e: SimEvent, sim: Sim) {
+    const mine = (zone: number) => sim.rafts.some((r) => RAFTS[r.spot].zone === zone);
     switch (e.type) {
+      case 'tideWarning': return this.toast(`Suben las microalgas: ${percent(e.chance)} de marea roja`, 'bad');
+      case 'tideStart': return this.toast('Entra el agua roja por la boca', 'bad');
+      case 'falseAlarm': return this.toast('Falsa alarma: las microalgas se van', 'good');
+      case 'closed': return mine(e.zone) ? this.toast(`Cerrado ${ZONES[e.zone].name}`, 'bad') : undefined;
+      case 'reopened': return mine(e.zone) ? this.toast(`Reabre ${ZONES[e.zone].name}`, 'good') : undefined;
+      case 'sampled': return this.toast(`Muestra ${e.bad ? 'mala' : 'buena'}: marea roja al ${percent(e.chance)}`, e.bad ? 'bad' : 'good');
+      case 'rejected': return this.toast(`Análisis malo: ${tons(e.kg)} a la basura`, 'bad');
+      case 'analysisOk': return this.toast('Análisis limpio', 'good');
+      case 'dumped': return this.toast(`${tons(e.kg)} por la borda`);
+      case 'stormWarning': return this.toast('Viene temporal: refuerza las cuerdas', 'bad');
+      case 'stormOver': return this.toast(e.lost ? `El temporal soltó ${e.lost} cuerdas${e.saved ? ` y salvaste ${e.saved}` : ''}` : 'Ni una cuerda perdida', e.lost ? 'bad' : 'good');
+      case 'offer': return this.toast('La conservera ofrece contrato en puerto');
+      case 'signed': return this.toast('Firmado. Ahora hay que cumplir', 'good');
+      case 'contractDone': return this.toast(`Contrato cumplido: prima de ${eur(e.bonus)}`, 'good');
+      case 'contractLate': return this.toast('Contrato fuera de plazo: adiós prima', 'bad');
+      case 'delivered': return this.toast(`Entregado: ${eur(e.money)}`, 'good');
+      case 'thinned': return this.toast('Lo que queda en la batea engordará más', 'good');
+      case 'crew': return this.toast(`Marinero a ${TASK[e.task].toLowerCase()}`, 'good');
       case 'beat': case 'cut': return this.toast(good(e.quality), e.quality > 0.4 ? 'good' : 'bad');
       case 'rope': return e.perfect ? this.toast(`¡Arriba! ${tons(e.kg)}`, 'good') : this.toast(`Se te fueron ${tons(e.lost)} al fondo`, 'bad');
       case 'holdFull': return this.toast('Bodega llena. Tira para puerto');
-      case 'taskDone': return e.task === 'harvest' ? undefined : this.toast(`${TASK[e.task]}: ${Math.round(e.score * 100)} % bien hecho`, e.score > 0.5 ? 'good' : 'bad');
+      case 'taskDone': return e.task === 'harvest' || e.task === 'sample' ? undefined : this.toast(`${TASK[e.task]}: ${Math.round(e.score * 100)} % bien hecho`, e.score > 0.5 ? 'good' : 'bad');
       case 'paid': return this.toast(`Jornal: ${eur(e.money)}`, 'good');
       case 'sold': return this.toast(`Vendido: ${eur(e.money)}`, 'good');
-      case 'bought': return this.toast({ motor: 'Motor nuevo. Ruge que da gusto', hold: 'Bodega grande. Ya cabe una batea entera', raft: 'Batea nueva. Enhorabuena, más trabajo' }[e.upgrade], 'good');
+      case 'bought': return this.toast({ motor: 'Motor nuevo. Ruge que da gusto', hold: 'Bodega grande. Ya cabe una batea entera', raft: 'Batea nueva. Enhorabuena, más trabajo', crane: 'Grúa montada. Tu espalda lo agradece' }[e.upgrade], 'good');
       case 'bump': return this.toast('¡Ojo a las piedras!', 'bad');
     }
   }
@@ -251,6 +299,7 @@ export class Hud {
     const lines = [
       `Resultado: ${eur(result)}, con ${eur(water)} de mejillón en el agua.`,
       `Ventas: ${eur(st.soldMoney)} por ${tons(st.soldKg)}. Jornales: ${eur(st.jobMoney)}. Gastos: ${eur(st.spent)}.`,
+      `Cargas rechazadas: ${st.rejected}. Contratos cumplidos: ${st.contracts}. Cuerdas perdidas por temporal: ${st.ropesLost}.`,
       sim.cargoKg > 1 ? `Se quedaron ${tons(sim.cargoKg)} a bordo sin vender.` : '',
       record ? '¡Récord nuevo! Hoy invitas tú.' : `Récord: ${eur(old)}.`,
       debugUsed ? 'Con el tiempo acelerado no se guarda récord.' : '',
