@@ -52,7 +52,7 @@ export class Player {
     this.goal ??= this.choose(sim);
     if (!this.goal) return out;
     if (this.goal.is(sim) && this.s.reacts && this.goal.port !== undefined) this.throwRisky(sim, this.goal.port);
-    if (this.goal.is(sim)) return { ...out, action: Math.floor(sim.time * 20) % 2 === 0 };
+    if (this.goal.is(sim)) return { ...out, action: this.pulse(sim) };
     // corregir el rumbo 20 veces por segundo basta
     if (this.tick++ % 3 === 0 || !this.held) this.held = steer(sim, this.goal.target);
     return this.held;
@@ -73,6 +73,21 @@ export class Player {
     return this.aim;
   }
 
+  /**
+   * Pulsar y soltar, unas diez veces por segundo. Mirar sólo el reloj no basta: con fotogramas de 0,1 s
+   * justos caía siempre en la misma mitad y el piloto se quedaba con la tecla pisada para siempre.
+   */
+  private pulse(sim: Sim): boolean {
+    if (sim.time === this.beat.time) return this.beat.on;
+    let on = Math.floor(sim.time * 20) % 2 === 0;
+    if (sim.time - this.beat.time > 0.15) this.beat.since = sim.time;
+    else if (on !== this.beat.on) this.beat.since = sim.time;
+    else if (sim.time - this.beat.since > 0.09) { on = !on; this.beat.since = sim.time; }
+    this.beat.time = sim.time;
+    return (this.beat.on = on);
+  }
+  private beat = { time: -1, since: 0, on: false };
+
   private press(sim: Sim): boolean {
     const t = sim.task!;
     if (t.kind === 'sample') return false;
@@ -85,7 +100,7 @@ export class Player {
       const at = (t.cuts.length + 1) / 3 + this.jitter(`c${t.rope}${t.cuts.length}`) / C.split.sweep;
       return t.at >= at && t.at < at + 0.06;
     }
-    if (!t.lift) return Math.floor(sim.time * 20) % 2 === 0;
+    if (!t.lift) return this.pulse(sim);
     return t.lift.t < (t.lift.lo + t.lift.hi) / 2 + this.jitter(`h${t.lift.mid}`) / C.lift.riseSeconds;
   }
 
