@@ -41,3 +41,9 @@ export const SAY = {
   final: () => `Quedan ${CONFIG.time.finalWarning} segundos. Lo que lleves a bordo no cuenta; lo del agua, la mitad como mucho.`,
 };
 export type Line = keyof typeof SAY;
+
+/** Con el dedo no hay teclas: las mismas frases, dichas para pantalla táctil. */
+export function forTouch(text: string): string {
+  return [[/a golpe de Espacio/g, 'a golpe de dedo'], [/Pulsa Espacio cuando/g, 'Toca cuando'], [/pulsa Espacio/g, 'toca el botón'], [/Mantén Espacio/g, 'Mantén el dedo'], [/^Espacio (cuando|en|para)/g, 'Toca $1'],
+    [/Con la tecla B puedes/g, 'En la bodega puedes'], [/Navega para irte/g, '']].reduce((s, [a, b]) => s.replace(a as RegExp, b as string), text).replace(/ · $/, '');
+}

@@ -49,7 +49,7 @@ export class View {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = T.LinearSRGBColorSpace;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.setQuality(0);
     // sombras de la maqueta: se calculan una vez, la tierra no se mueve
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
@@ -60,7 +60,9 @@ export class View {
     // las luces de three moderno necesitan ×π para igualar r128
     this.sun.position.set(-16, 20, 14);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
+    // en móvil, la mitad de sombra: la memoria de vídeo es otra
+    const side = matchMedia('(pointer:coarse)').matches ? 2048 : 4096;
+    this.sun.shadow.mapSize.set(side, side);
     this.sun.shadow.bias = -0.001;
     this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 70 });
@@ -75,6 +77,9 @@ export class View {
     };
     addEventListener('resize', size);
     size();
+    this.size = size;
+    // al volver de segundo plano, algunos móviles tiran el contexto: las sombras hay que rehacerlas
+    canvas.addEventListener('webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
   }
 
   private addZones() {
@@ -167,6 +172,17 @@ export class View {
     this.wake.clear();
   }
 
+  /** Escalones de calidad por debajo del normal. */
+  static readonly LEVELS = 3;
+  private size = () => {};
+  /** 0 es la normal. Baja resolución, luego detalle bajo el agua y por último sombras. */
+  setQuality(level: number) {
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, [1.75, 1.25, 1, 0.75][level]));
+    this.under.detail = [1, 0.8, 0.55, 0.4][level];
+    if (level === 3) this.sun.castShadow = false;
+    this.size();
+  }
+
   setLook(look: Look) { this.boat.setLook(look); }
 
   /** Giro del barco de la portada; se puede arrastrar. */
@@ -188,9 +204,9 @@ export class View {
     this.pose3d(x, z, 0.3, t, calm);
     this.boat.update(sim, 0, t, calm);
     if (!calm || this.fresh) this.bob(t, calm ? 0 : 1);
-    const r = tall ? 0.72 : 0.5;
+    const r = tall ? 0.78 : 0.5;
     this.camera.position.set(x + Math.cos(this.spin) * r, tall ? 0.3 : 0.2, z + Math.sin(this.spin) * r);
-    this.camera.setViewOffset(w, h, tall ? 0 : -w * 0.17, tall ? h * 0.27 : 0, w, h);
+    this.camera.setViewOffset(w, h, tall ? 0 : -w * 0.17, tall ? h * 0.3 : 0, w, h);
     this.camera.lookAt(x, 0.05, z);
     this.renderer.render(this.scene, this.camera);
     this.camera.clearViewOffset();

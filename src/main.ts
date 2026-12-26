@@ -3,8 +3,9 @@ import '@fontsource/overpass/600.css';
 import '@fontsource/overpass/800.css';
 import './ui/style.css';
 import { CONFIG } from './config';
-import { Keyboard } from './input';
+import { Controls } from './input';
 import { cleanLook, loadLook, saveLook, surprise, type Look } from './look';
+import { Quality } from './render/quality';
 import { View, type Pose } from './render/scene';
 import { objective } from './sim/guide';
 import { Sim, type SimEvent } from './sim/sim';
@@ -53,9 +54,19 @@ const view = new View(document.getElementById('view') as HTMLCanvasElement);
 let look = loadLook(), draft: Look = look;
 view.setLook(look);
 const hud = new Hud(debug);
-const keys = new Keyboard(onKey);
+const keys = new Controls(onKey);
+keys.joystick(hud.el('stickzone'), hud.el('stick'));
+keys.button(hud.el('act'), () => !waiting());
+// en las tareas vale tocar en cualquier parte
+keys.button(document.getElementById('view')!, () => !waiting() && !!sim.task);
+hud.el('bpause').onclick = () => onKey('KeyP');
+hud.el('bhold').onclick = () => onKey('KeyB');
+hud.el('leave').onclick = () => keys.leave();
+const quality = new Quality(View.LEVELS);
 document.getElementById('hud')!.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('#say')) nextLine();
+  if (!(e.target as HTMLElement).closest('#say')) return;
+  if (intro !== null) skipIntro();
+  else nextLine();
 });
 document.getElementById('view')!.addEventListener('click', () => { if (intro !== null) skipIntro(); });
 
@@ -105,6 +116,7 @@ function nextLine() {
 }
 /** Al volver al juego: abre el menú que toque y olvida la tecla que aún esté pulsada. */
 function resume() {
+  keys.release();
   sim.ignoreHeld();
   if (inMenu()) showMenu();
 }
@@ -319,8 +331,11 @@ addEventListener('pagehide', autosave);
 let last = performance.now(), pending = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const real = (now - last) / 1000, dt = Math.min(0.1, real);
   last = now;
+  if (!document.hidden && quality.feed(real)) view.setQuality(quality.level);
+  document.body.classList.toggle('busy', waiting());
+  document.body.classList.toggle('working', !!sim.task);
   if (intro !== null) {
     intro += dt;
     const i = Math.floor(intro / CAPTION);
@@ -334,8 +349,8 @@ function frame(now: number) {
   if (cover) return view.renderShow(sim, dt, calm.matches);
   if (!waiting()) {
     pending += dt * CONFIG.debug.speeds[speedIndex];
-    const input = keys.read();
-    while (pending >= STEP) {
+    const input = pending >= STEP ? keys.read() : null;
+    while (input && pending >= STEP) {
       prev = pose();
       sim.step(STEP, input);
       pending -= STEP;

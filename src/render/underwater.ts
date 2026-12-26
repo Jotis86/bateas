@@ -21,6 +21,8 @@ type Seed = [x: number, y: number, z: number, a: number, b: number, k: number];
 
 /** Bajo la batea, en metros: la escena de la maqueta, con una cuerda protagonista que hace lo que haces tú. */
 export class Underwater {
+  /** Parte de las cuerdas de fondo que se dibuja, para equipos justos. */
+  detail = 1;
   private scene = new T.Scene();
   private camera = new T.PerspectiveCamera(52, 1, 0.1, 200);
   private mussels: T.InstancedMesh;
@@ -253,7 +255,7 @@ export class Underwater {
     this.water(false, Math.min(1, Math.max(0, air.front.value - RAFTS[spot].x + 1.2)), sim.stormy ? 1 : 0);
     this.grow(months);
     const left = t.kind === 'sow' ? 0 : t.kind === 'harvest' ? (t.raft ? t.raft.ropes / CONFIG.raft.ropes : t.left / CONFIG.jobs.ropes) : 1;
-    this.mussels.count = Math.round(this.ropeCount * left) * PER;
+    this.mussels.count = Math.round(this.ropeCount * left * this.detail) * PER;
 
     const twin = t.kind === 'harvest' && !!t.raft && sim.crane && t.left > 1;
     this.heroes[1].visible = twin;

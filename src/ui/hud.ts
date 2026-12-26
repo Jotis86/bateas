@@ -4,14 +4,19 @@ import { PLACES, type Pose } from '../render/scene';
 import type { Look } from '../look';
 import type { Objective } from '../sim/guide';
 import { PORTS, RAFTS, ZONES } from '../sim/places';
-import { DURATION, rankFor, type Sim, type SimEvent, type Task } from '../sim/sim';
+import { DURATION, rankFor, type Sim, type SimEvent, type Task, type TaskKind } from '../sim/sim';
 import { eur, months, plain, tons } from './format';
 import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
 import { read, write } from '../store';
+import { forTouch } from './texts';
 import { Minimap } from './minimap';
 import { OBDULIA } from './obdulia';
 
 const RECORD_KEY = 'bateas.record.v2';
+
+const isTouch = () => document.body.classList.contains('touch');
+/** Lo que dice el botón de acción en cada tarea. */
+const PRESS: Record<TaskKind, string> = { sow: 'Atar', split: 'Cortar', harvest: 'Izar', sample: '', reinforce: 'Atar', collect: 'Sacar' };
 
 const good = (q: number) => (q > 0.85 ? '¡Clavado!' : q > 0.4 ? 'Pasable' : 'Mal');
 
@@ -46,11 +51,17 @@ export class Hud {
       <div class="box" id="task" hidden><div id="taskhead"><b id="taskname"></b><span id="tasktip"></span></div><div id="track"></div></div>
       <div class="box" id="prompt" hidden></div>
       <div class="box" id="debug"></div>
+      <div id="stickzone"><div id="stick"><i></i></div></div>
+      <button id="act" type="button"></button>
+      <div id="tools"><button id="bpause" type="button" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button id="bhold" type="button" aria-label="Bodega"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg></button></div>
+      <button id="leave" type="button" hidden>Dejarlo</button>
       <div id="modal" hidden></div>
       <div id="say" hidden><div class="box"><i class="face">${OBDULIA}</i><div><b>Obdulia</b><p id="line"></p><small id="next"></small></div></div></div>`;
     hud.querySelectorAll<HTMLElement>('[id]').forEach((e) => (this.$[e.id] = e));
     this.$.right.prepend(this.map.el);
   }
+
+  el(id: string) { return this.$[id]; }
 
   /** Oculta el panel de juego durante el arranque. */
   setPlaying(on: boolean) { document.body.classList.toggle('intro', !on); }
@@ -81,6 +92,10 @@ export class Hud {
     this.drawAlerts(sim);
     const spot = sim.moored || sim.over ? null : sim.reachable();
     $.prompt.hidden = !spot;
+    const t = sim.task, act = t ? PRESS[t.kind] : !spot ? '' : spot.kind === 'port' ? 'Atracar' : spot.kind === 'raft' ? 'Amarrar' : 'Hablar';
+    if ($.act.textContent !== act) $.act.textContent = act;
+    $.act.classList.toggle('ready', !!act);
+    $.leave.hidden = !(t?.kind === 'harvest' && !t.lift);
     if (spot) {
       const what = spot.kind === 'port' ? `Atracar en ${PORTS[spot.index].name}` : spot.kind === 'raft' ? 'Amarrar en tu batea' : 'Hablar con la vecina';
       const html = `<kbd>Espacio</kbd>${what}`;
@@ -139,7 +154,7 @@ export class Hud {
       html = t.lift ? `<div class="good" style="left:${t.lift.lo * 100}%;width:${(t.lift.hi - t.lift.lo) * 100}%"></div><div class="mark" style="left:${t.lift.t * 100}%"></div>` : '';
     }
     $.taskname.textContent = TASK[t.kind] + (t.rough ? ' con mala mar' : '');
-    $.tasktip.textContent = tip;
+    $.tasktip.textContent = isTouch() ? forTouch(tip) : tip;
     $.track.innerHTML = html;
   }
 
@@ -172,7 +187,7 @@ export class Hud {
       const sx = ((this.v.x + 1) / 2) * innerWidth, sy = ((1 - this.v.y) / 2) * innerHeight;
       const show = Math.hypot(x - pose.x, z - pose.z) < far && this.v.z < 1 && sx > -60 && sx < innerWidth + 60 && sy > -20 && sy < innerHeight + 20
         // nada a medio tapar por los paneles
-        && (innerWidth <= 760 || !((sx < 310 && sy < 330) || (sx > innerWidth - 400 && sy < 235)));
+        && (innerWidth <= 760 || innerHeight <= 520 || !((sx < 310 && sy < 330) || (sx > innerWidth - 400 && sy < 235)));
       el.style.visibility = show ? 'visible' : 'hidden';
       if (show) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%)`;
     };
@@ -241,8 +256,8 @@ export class Hud {
 
   say(text: string, next: string) {
     this.$.say.hidden = false;
-    this.$.line.textContent = text;
-    this.$.next.textContent = next;
+    this.$.line.textContent = isTouch() ? forTouch(text) : text;
+    this.$.next.textContent = isTouch() ? forTouch(next) : next;
   }
   hush() { this.$.say.hidden = true; }
 
