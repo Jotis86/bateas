@@ -23,11 +23,17 @@ const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, col = (n, k) => all
 const table = (keys, f) => console.table(Object.fromEntries(names.map((n) => [n, Object.fromEntries(keys.map((k) => [k, f(n, k)]))])));
 console.log(`Medias de ${N} partidas por estrategia`);
 table(['result', 'harvests', 'age', 'ageSd', 'ageRange', 'canneryShare', 'jobShare', 'contracts', 'sales'], (n, k) => +mean(col(n, k)).toFixed(k === 'result' ? 0 : 2));
-table(['jobs', 'jobsOffered', 'rejected', 'analysed', 'samples', 'ropesLost', 'rafts', 'tons'], (n, k) => +mean(col(n, k)).toFixed(2));
+table(['jobs', 'jobsOffered', 'rejected', 'analysed', 'samples', 'dumpedTons', 'ropesLost', 'rafts', 'tons'], (n, k) => +mean(col(n, k)).toFixed(2));
 console.log('Ratos muertos, s: media | peor caso');
 table(['idle', 'ownIdle', 'gap', 'meanGap'], (n, k) => `${mean(col(n, k)).toFixed(1)} | ${Math.max(...col(n, k)).toFixed(1)}`);
 if (all.mixto) {
   const m = all.mixto, others = names.filter((n) => n !== 'mixto');
+  for (const n of others) {
+    const d = m.map((r, i) => r.result - all[n][i].result), a = mean(d), se = Math.sqrt(mean(d.map((x) => (x - a) ** 2)) / N);
+    console.log(`mixto menos ${n}: ${Math.round(a)} € de media (± ${Math.round(1.96 * se)})`);
+  }
+  console.log(`encargos ofrecidos al mixto: de ${Math.min(...col('mixto', 'jobsOffered'))} a ${Math.max(...col('mixto', 'jobsOffered'))}; hechos: de ${Math.min(...col('mixto', 'jobs'))} a ${Math.max(...col('mixto', 'jobs'))}`);
+  console.log(`jornales, peor partida del mixto: ${Math.round(100 * Math.max(...col('mixto', 'jobShare')))} % de ingresos`);
   for (const n of others) console.log(`mixto gana a ${n}: ${m.filter((r, i) => r.result > all[n][i].result).length} de ${N}`);
   if (others.length) console.log(`mixto es el mejor de todos: ${m.filter((r, i) => others.every((n) => r.result > all[n][i].result)).length} de ${N}`);
   console.log(`partidas del mixto con 2 meses o más entre su cosecha más joven y la más vieja: ${m.filter((r) => r.ageRange >= 2).length} de ${N}`);

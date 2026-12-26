@@ -219,7 +219,7 @@ export interface Report {
   /** Media, desviación y diferencia entre la cosecha más joven y la más vieja, en meses. */
   age: number; ageSd: number; ageRange: number;
   canneryShare: number; jobShare: number;
-  contracts: number; jobs: number; jobsOffered: number; rejected: number; analysed: number; samples: number; ropesLost: number; rafts: number;
+  contracts: number; jobs: number; jobsOffered: number; rejected: number; analysed: number; samples: number; dumpedTons: number; ropesLost: number; rafts: number;
   /** Rachas más largas, s: sin tarea útil; sin tarea propia; y entre dos tareas con la navegación. */
   idle: number; ownIdle: number; gap: number; meanGap: number;
 }
@@ -251,7 +251,7 @@ export function play(seed: number, strategy: Strategy, sloppy = 0.05): Report {
     result: sim.finalResult, harvests: st.harvests, sales: st.sales, tons: st.soldKg / 1000,
     age, ageSd: Math.sqrt(sim.log.reduce((a, l) => a + l.kg * (l.size - age) ** 2, 0) / kg), ageRange: Math.max(...sizes) - Math.min(...sizes),
     canneryShare: st.canneryKg / (st.soldKg || 1), jobShare: st.jobMoney / (st.jobMoney + st.soldMoney || 1),
-    contracts: st.contracts, jobs: st.jobs, jobsOffered: st.jobsOffered, rejected: st.rejected, analysed: st.analysed, samples: st.samples, ropesLost: st.ropesLost, rafts: sim.rafts.length,
+    contracts: st.contracts, jobs: st.jobs, jobsOffered: st.jobsOffered, rejected: st.rejected, analysed: st.analysed, samples: st.samples, dumpedTons: st.dumpedKg / 1000, ropesLost: st.ropesLost, rafts: sim.rafts.length,
     ...top, meanGap: gaps.reduce((a, b) => a + b, 0) / (gaps.length || 1),
   };
 }
