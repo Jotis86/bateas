@@ -1,10 +1,11 @@
 import * as T from 'three';
 import { BOUNDS, RINGS, shore } from '../sim/coast';
-import { PORTS, RAFT_GAP, ZONES } from '../sim/places';
+import { PORTS, RAFT, RAFTS, ZONES } from '../sim/places';
 import type { Sim } from '../sim/sim';
+import { Underwater } from './underwater';
 
-// Fase 1: vista provisional. Reutiliza el mar y los colores de la maqueta; el
-// relieve, las villas, el puente y la escena submarina llegan en la fase 3.
+// Vista provisional. Reutiliza el mar y los colores de la maqueta; el relieve,
+// las villas y el puente llegan en la fase 3.
 
 // La maqueta usa three r128, sin gestión de color: así los tonos salen iguales.
 T.ColorManagement.enabled = false;
@@ -17,6 +18,10 @@ void main(){vec3 c=mix(vec3(.36,.78,.76),vec3(.07,.55,.60),smoothstep(0.,.9,D));
 float s=sin(p.x*5.+p.y*8.+t*1.1+2.*n(p*.8))*n(p*2.3+t*.1);c+=.10*smoothstep(.55,.95,s);
 c=mix(c,vec3(.9,.98,.96),.55*(1.-smoothstep(.03,.10,D+.03*sin(t*.9+p.x*3.))));gl_FragColor=vec4(c,1.);}`;
 
+const WOOD = new T.Color('#8a5f3c');
+const POLE = new T.BoxGeometry(0.01, 0.24, 0.01);
+const CLOTH = new T.BoxGeometry(0.1, 0.065, 0.008);
+
 export interface Pose { x: number; z: number; heading: number }
 
 export class View {
@@ -26,7 +31,10 @@ export class View {
   private boat = new T.Group();
   private load: T.Mesh;
   private seaTime = { value: 0 };
-  private zoneMaterials: T.MeshBasicMaterial[] = [];
+  private rafts!: T.InstancedMesh;
+  private marker!: T.Mesh;
+  private poles = new Map<number, { mesh: T.Group; color: string }>();
+  private under = new Underwater();
   private look = new T.Vector3();
   private camHeading = 0;
   private fresh = true;
@@ -54,6 +62,7 @@ export class View {
       this.renderer.setSize(innerWidth, innerHeight, false);
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
+      this.under.resize(innerWidth / innerHeight);
     };
     addEventListener('resize', size);
     size();
@@ -81,37 +90,53 @@ export class View {
   }
 
   private addZones() {
-    const spots: [number, number, number][] = [];
+    const m = new T.MeshBasicMaterial({ color: '#dfe9ea', transparent: true, opacity: 0.22, depthWrite: false });
     for (const z of ZONES) {
-      const g = new T.Group();
-      g.position.set(z.x, 0, z.z);
-      g.rotation.y = z.rot;
-      const m = new T.MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false });
-      const plane = new T.PlaneGeometry(z.hw * 2 + 0.12, z.hh * 2 + 0.12);
-      const fill = new T.Mesh(plane, m), edge = new T.LineSegments(new T.EdgesGeometry(plane), m);
-      for (const o of [fill, edge]) o.rotation.x = -Math.PI / 2;
-      fill.position.y = 0.012;
-      edge.position.y = 0.02;
-      g.add(fill, edge);
-      this.scene.add(g);
-      this.zoneMaterials.push(m);
-      const c = Math.cos(z.rot), s = Math.sin(z.rot);
-      for (let i = 0; i < z.nx; i++)
-        for (let j = 0; j < z.nz; j++) {
-          const u = (i - (z.nx - 1) / 2) * RAFT_GAP, v = (j - (z.nz - 1) / 2) * RAFT_GAP;
-          const x = z.x + u * c + v * s, y = z.z - u * s + v * c;
-          if (shore(x, y) > 0.12) spots.push([x, y, z.rot]);
-        }
+      const fill = new T.Mesh(new T.PlaneGeometry(z.hw * 2, z.hh * 2), m);
+      fill.rotation.set(-Math.PI / 2, 0, z.rot);
+      fill.position.set(z.x, 0.012, z.z);
+      this.scene.add(fill);
     }
-    const rafts = new T.InstancedMesh(new T.BoxGeometry(0.2, 0.025, 0.15), new T.MeshLambertMaterial({ color: '#8a5f3c' }), spots.length);
+    this.rafts = new T.InstancedMesh(new T.BoxGeometry(RAFT.hw * 2, 0.025, RAFT.hh * 2), new T.MeshLambertMaterial(), RAFTS.length);
     const o = new T.Object3D();
-    spots.forEach(([x, z, r], i) => {
-      o.position.set(x, 0.045, z);
-      o.rotation.y = r;
+    RAFTS.forEach((r, i) => {
+      o.position.set(r.x, 0.045, r.z);
+      o.rotation.y = r.rot;
       o.updateMatrix();
-      rafts.setMatrixAt(i, o.matrix);
+      this.rafts.setMatrixAt(i, o.matrix);
+      this.rafts.setColorAt(i, WOOD);
     });
-    this.scene.add(rafts);
+    this.scene.add(this.rafts);
+    this.marker = new T.Mesh(new T.ConeGeometry(0.07, 0.16, 4), new T.MeshLambertMaterial({ color: '#ffb000', emissive: '#7a5200' }));
+    this.marker.rotation.x = Math.PI;
+    this.scene.add(this.marker);
+  }
+
+  /** Banderas sobre tus bateas y las de los encargos. */
+  private flags(sim: Sim) {
+    const want = new Map<number, string>();
+    for (const j of sim.jobs) want.set(j.spot, '#ffffff');
+    for (const r of sim.rafts) want.set(r.spot, '#d8662f');
+    for (const [spot, f] of this.poles) if (want.get(spot) !== f.color) {
+      this.scene.remove(f.mesh);
+      this.poles.delete(spot);
+      this.rafts.setColorAt(spot, WOOD);
+      this.rafts.instanceColor!.needsUpdate = true;
+    }
+    for (const [spot, color] of want) {
+      if (this.poles.has(spot)) continue;
+      const mesh = new T.Group(), r = RAFTS[spot];
+      const pole = new T.Mesh(POLE, new T.MeshLambertMaterial({ color: '#0b2b33' }));
+      const cloth = new T.Mesh(CLOTH, new T.MeshLambertMaterial({ color }));
+      pole.position.y = 0.17;
+      cloth.position.set(0.055, 0.26, 0);
+      mesh.add(pole, cloth);
+      mesh.position.set(r.x, 0, r.z);
+      this.scene.add(mesh);
+      this.poles.set(spot, { mesh, color });
+      this.rafts.setColorAt(spot, new T.Color(color === '#ffffff' ? '#c9a56a' : '#e08a4f'));
+      this.rafts.instanceColor!.needsUpdate = true;
+    }
   }
 
   private addPorts() {
@@ -143,10 +168,15 @@ export class View {
     return load;
   }
 
+  /** Escena submarina del arranque: `t` va de 0 a 1. */
+  renderUnder(t: number, calm: boolean) {
+    this.under.render(this.renderer, t, calm);
+  }
+
   /** Nueva partida: la cámara salta al barco en vez de volar hasta él. */
   reset() { this.fresh = true; }
 
-  render(sim: Sim, pose: Pose, dt: number, calm: boolean) {
+  render(sim: Sim, pose: Pose, goal: { x: number; z: number }, dt: number, calm: boolean) {
     if (!calm) this.seaTime.value += dt;
     const { x, z, heading } = pose;
     this.boat.position.set(x, calm ? 0 : 0.006 * Math.sin(this.seaTime.value * 2), z);
@@ -156,7 +186,9 @@ export class View {
     this.load.scale.y = 0.01 + 0.07 * fill;
     this.load.position.y = 0.06 + this.load.scale.y / 2;
 
-    sim.zones.forEach((q, i) => this.zoneMaterials[i].color.set(sim.sellable(q) ? '#43e6a0' : '#dfe9ea'));
+    this.flags(sim);
+    this.marker.visible = Math.hypot(goal.x - x, goal.z - z) > 0.3;
+    this.marker.position.set(goal.x, 0.52 + (calm ? 0 : 0.04 * Math.sin(this.seaTime.value * 4)), goal.z);
 
     const turn = Math.atan2(Math.sin(heading - this.camHeading), Math.cos(heading - this.camHeading));
     this.camHeading += this.fresh ? turn : turn * (1 - Math.exp(-1.8 * dt));

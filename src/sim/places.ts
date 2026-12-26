@@ -1,4 +1,4 @@
-import { X, Y } from './coast';
+import { BOUNDS, X, Y, shore } from './coast';
 
 export interface ZoneDef {
   code: string;
@@ -15,6 +15,16 @@ export interface ZoneDef {
 
 /** Separación entre bateas dentro de un polígono. */
 export const RAFT_GAP = 0.33;
+
+// Con las bateas sólidas, cinco polígonos de la maqueta cerraban o estrechaban el paso a Rande,
+// a Moaña y al puerto de Cangas. Como su posición es orientativa, se corren lo justo para dejar canal: [dx, dz].
+const NUDGE: Record<string, [number, number]> = {
+  'Redondela A': [-0.2, -0.2],
+  'Vigo A': [0.2, 0],
+  'Cangas C': [0, 0.5],
+  'Cangas E': [-0.3, 0],
+  'Redondela C': [0, -0.3],
+};
 
 // Polígonos de la maqueta. Posición, giro, columnas y filas son orientativos.
 export const ZONES: ZoneDef[] = (
@@ -33,15 +43,118 @@ export const ZONES: ZoneDef[] = (
     ['VIG-V.2', 'Vigo A', -8.697, 42.2625, 0.3, 4, 2],
   ] as [string, string, number, number, number, number, number][]
 ).map(([code, name, lon, lat, rot, nx, nz]) => ({
-  code, name, x: X(lon), z: Y(lat), rot, nx, nz,
+  code, name, x: X(lon) + (NUDGE[name]?.[0] ?? 0), z: Y(lat) + (NUDGE[name]?.[1] ?? 0), rot, nx, nz,
   hw: (nx * RAFT_GAP) / 2, hh: (nz * RAFT_GAP) / 2,
 }));
 
-/** Distancia al borde del polígono; 0 si estás dentro. */
-export function zoneDistance(d: ZoneDef, x: number, z: number): number {
-  const c = Math.cos(d.rot), s = Math.sin(d.rot), u = x - d.x, v = z - d.z;
-  return Math.hypot(Math.max(0, Math.abs(u * c - v * s) - d.hw), Math.max(0, Math.abs(u * s + v * c) - d.hh));
+/** Medidas de una batea (ampliadas para que se vean). */
+export const RAFT = { hw: 0.1, hh: 0.075 };
+
+function rectDistance(x: number, z: number, cx: number, cz: number, rot: number, hw: number, hh: number): number {
+  const c = Math.cos(rot), s = Math.sin(rot), u = x - cx, v = z - cz;
+  return Math.hypot(Math.max(0, Math.abs(u * c - v * s) - hw), Math.max(0, Math.abs(u * s + v * c) - hh));
 }
+
+/** El conjunto de bateas de un polígono es macizo: el barco resbala por el borde y no se mete dentro. */
+const solid = ZONES.map((d) => ({ d, hw: ((d.nx - 1) / 2) * RAFT_GAP + RAFT.hw, hh: ((d.nz - 1) / 2) * RAFT_GAP + RAFT.hh }));
+
+export function solidDistance(x: number, z: number): number {
+  let m = Infinity;
+  for (const { d, hw, hh } of solid) m = Math.min(m, rectDistance(x, z, d.x, d.z, d.rot, hw, hh));
+  return m;
+}
+
+// Agua navegable: rejilla con el hueco libre hasta la costa o las bateas, y qué celdas
+// están conectadas con el centro de la ría por canales donde el barco cabe con margen.
+const MARGIN = 0.11;
+export const WATER = { west: BOUNDS.west, north: BOUNDS.north, cell: 0.05, w: Math.floor((BOUNDS.east - BOUNDS.west) / 0.05), h: Math.floor((BOUNDS.south - BOUNDS.north) / 0.05) };
+export const room = new Float32Array(WATER.w * WATER.h);
+export const open = new Uint8Array(WATER.w * WATER.h);
+export const cellAt = (x: number, z: number) =>
+  Math.max(0, Math.min(WATER.h - 1, Math.round((z - WATER.north) / WATER.cell))) * WATER.w +
+  Math.max(0, Math.min(WATER.w - 1, Math.round((x - WATER.west) / WATER.cell)));
+{
+  const { west, north, cell, w, h } = WATER;
+  for (let k = 0; k < room.length; k++) {
+    const x = west + (k % w) * cell, z = north + Math.floor(k / w) * cell;
+    room[k] = Math.min(shore(x, z), solidDistance(x, z));
+  }
+  const queue = [cellAt(1.8, 0.6)];
+  open[queue[0]] = 1;
+  for (const c of queue) {
+    const i = c % w, j = (c - i) / w;
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const I = i + u, J = j + v, n = J * w + I;
+      if (I < 0 || J < 0 || I >= w || J >= h || open[n] || room[n] < MARGIN) continue;
+      open[n] = 1;
+      queue.push(n);
+    }
+  }
+}
+
+/** Saca un punto a `radius` de los polígonos. Devuelve la normal del último empujón. */
+export function pushOut(p: { x: number; z: number }, radius: number): [number, number] | null {
+  let normal: [number, number] | null = null;
+  for (const { d, hw, hh } of solid) {
+    if (Math.abs(p.x - d.x) + Math.abs(p.z - d.z) > 3) continue;
+    const c = Math.cos(d.rot), s = Math.sin(d.rot), dx = p.x - d.x, dz = p.z - d.z;
+    const u = dx * c - dz * s, v = dx * s + dz * c;
+    const qu = Math.max(-hw, Math.min(hw, u)), qv = Math.max(-hh, Math.min(hh, v));
+    let nu = u - qu, nv = v - qv, l = Math.hypot(nu, nv), depth: number;
+    if (l >= radius) continue;
+    if (l > 1e-9) { nu /= l; nv /= l; depth = radius - l; }
+    else {
+      const gu = hw - Math.abs(u), gv = hh - Math.abs(v);
+      [nu, nv, l] = gu < gv ? [Math.sign(u) || 1, 0, gu] : [0, Math.sign(v) || 1, gv];
+      depth = radius + l;
+    }
+    normal = [nu * c + nv * s, -nu * s + nv * c];
+    p.x += normal[0] * depth;
+    p.z += normal[1] * depth;
+  }
+  return normal;
+}
+
+export interface RaftSpot {
+  zone: number;
+  x: number;
+  z: number;
+  rot: number;
+  /** Punto de amarre en agua abierta; null si la batea no tiene acceso. */
+  berth: { x: number; z: number } | null;
+}
+
+/** Todas las bateas del mapa. Las de borde con agua libre delante tienen amarre. */
+export const RAFTS: RaftSpot[] = [];
+ZONES.forEach((d, zone) => {
+  const c = Math.cos(d.rot), s = Math.sin(d.rot);
+  const at = (u: number, v: number) => ({ x: d.x + u * c + v * s, z: d.z - u * s + v * c });
+  for (let i = 0; i < d.nx; i++)
+    for (let j = 0; j < d.nz; j++) {
+      const u = (i - (d.nx - 1) / 2) * RAFT_GAP, v = (j - (d.nz - 1) / 2) * RAFT_GAP, p = at(u, v);
+      if (shore(p.x, p.z) <= 0.12) continue;
+      const sides: [number, number][] = [];
+      if (i === 0) sides.push([-1, 0]);
+      if (i === d.nx - 1) sides.push([1, 0]);
+      if (j === 0) sides.push([0, -1]);
+      if (j === d.nz - 1) sides.push([0, 1]);
+      let berth: RaftSpot['berth'] = null, room = 0;
+      for (const [a, b] of sides) {
+        const reach = (k: number) => at(u + a * (RAFT.hw + k), v + b * (RAFT.hh + k));
+        // agua libre en el amarre y también un buen trecho por fuera
+        const spot = reach(0.2);
+        if (!open[cellAt(spot.x, spot.z)]) continue;
+        const free = Math.min(...[0.2, 0.4, 0.6, 0.8].map((k) => {
+          const q = reach(k);
+          return Math.min(shore(q.x, q.z), solidDistance(q.x, q.z));
+        }));
+        if (free > 0.17 && free > room) { room = free; berth = spot; }
+      }
+      RAFTS.push({ zone, ...p, rot: d.rot, berth });
+    }
+});
+
+export const raftDistance = (r: RaftSpot, x: number, z: number) => rectDistance(x, z, r.x, r.z, r.rot, RAFT.hw, RAFT.hh);
 
 export interface PortDef { name: string; x: number; z: number }
 

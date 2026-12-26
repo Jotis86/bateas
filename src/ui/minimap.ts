@@ -1,5 +1,5 @@
 import { RINGS } from '../sim/coast';
-import { PORTS, ZONES } from '../sim/places';
+import { PORTS, RAFTS, ZONES } from '../sim/places';
 import type { Sim } from '../sim/sim';
 import type { Pose } from '../render/scene';
 
@@ -27,30 +27,51 @@ export class Minimap {
       for (const [x, z] of ring) g.lineTo(...this.at(x, z));
       g.fill();
     }
+    g.fillStyle = '#ffffff40';
+    for (const z of ZONES) {
+      g.save();
+      g.translate(...this.at(z.x, z.z));
+      g.rotate(-z.rot);
+      g.fillRect(-z.hw * this.k, -z.hh * this.k, 2 * z.hw * this.k, 2 * z.hh * this.k);
+      g.restore();
+    }
   }
 
   private at(x: number, z: number): [number, number] {
     return [(x - VIEW.west) * this.k, (z - VIEW.north) * this.k];
   }
 
-  draw(sim: Sim, pose: Pose) {
+  draw(sim: Sim, pose: Pose, goal: { x: number; z: number }) {
     const { g } = this, u = this.el.width / 300;
     g.drawImage(this.land, 0, 0);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = `800 ${10 * u}px Overpass, sans-serif`;
-    sim.zones.forEach((q, i) => {
-      const [x, y] = this.at(ZONES[i].x, ZONES[i].z), ok = sim.sellable(q);
+    // encargos: rombo blanco
+    for (const j of sim.jobs) {
+      const [x, y] = this.at(RAFTS[j.spot].x, RAFTS[j.spot].z), r = 6 * u;
+      g.beginPath();
+      g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y);
+      g.closePath();
+      g.fillStyle = '#fff';
+      g.strokeStyle = '#0b2b33';
+      g.lineWidth = u;
+      g.fill();
+      g.stroke();
+    }
+    // bateas tuyas: círculo con los meses; verde si hay tarea
+    for (const r of sim.rafts) {
+      const [x, y] = this.at(RAFTS[r.spot].x, RAFTS[r.spot].z), ok = sim.tasksFor(r).length > 0;
       g.beginPath();
       g.arc(x, y, 8 * u, 0, 7);
-      g.fillStyle = ok ? '#43e6a0' : '#0b2b33aa';
+      g.fillStyle = ok ? '#43e6a0' : '#0b2b33';
+      g.strokeStyle = ok ? '#0b2b33' : '#fff';
+      g.lineWidth = 1.5 * u;
       g.fill();
-      g.strokeStyle = ok ? '#0b2b33' : '#ffffffaa';
-      g.lineWidth = u;
       g.stroke();
       g.fillStyle = ok ? '#0b2b33' : '#fff';
-      g.fillText(String(Math.floor(q.age)), x, y + u);
-    });
+      g.fillText(r.stage === 'empty' ? '–' : String(Math.floor(r.size)), x, y + u);
+    }
     for (const p of PORTS) {
       const [x, y] = this.at(p.x, p.z), r = 4.5 * u;
       g.fillStyle = '#ffb000';
@@ -58,6 +79,12 @@ export class Minimap {
       g.fillRect(x - r, y - r, 2 * r, 2 * r);
       g.strokeRect(x - r, y - r, 2 * r, 2 * r);
     }
+    const [tx, ty] = this.at(goal.x, goal.z);
+    g.beginPath();
+    g.arc(tx, ty, 12 * u, 0, 7);
+    g.strokeStyle = '#ffb000';
+    g.lineWidth = 3 * u;
+    g.stroke();
     const [x, y] = this.at(pose.x, pose.z);
     g.save();
     g.translate(x, y);

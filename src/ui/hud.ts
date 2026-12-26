@@ -1,13 +1,14 @@
 import * as T from 'three';
 import { CONFIG } from '../config';
 import type { Pose } from '../render/scene';
-import { PORTS, ZONES } from '../sim/places';
-import { DURATION, basePrice, rankFor, type Sim, type SimEvent } from '../sim/sim';
-import { MONTHS, eur, eurKg, months, tons } from './format';
+import type { Objective } from '../sim/guide';
+import { PORTS, RAFTS } from '../sim/places';
+import { DURATION, rankFor, type Sim, type SimEvent, type Task } from '../sim/sim';
+import { eur, plain, tons } from './format';
+import { TASK, raftState, zoneName, type Menu } from './menus';
 import { Minimap } from './minimap';
 
-const RECORD_KEY = 'bateas.record';
-
+const RECORD_KEY = 'bateas.record.v2';
 function readRecord(): number {
   try { return Number(localStorage.getItem(RECORD_KEY)) || 0; } catch { return 0; }
 }
@@ -15,14 +16,23 @@ function saveRecord(v: number) {
   try { localStorage.setItem(RECORD_KEY, String(Math.round(v))); } catch { /* modo privado: sin récord */ }
 }
 
+// Retrato provisional de Obdulia: gorro, cara y ceño
+const FACE = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0e7c86"/><circle cx="32" cy="36" r="17" fill="#f2d3bd"/><path d="M13 30a19 19 0 0 1 38 0z" fill="#d8662f"/><rect x="11" y="28" width="42" height="6" rx="3" fill="#b94f1e"/><circle cx="25" cy="39" r="2.4" fill="#0b2b33"/><circle cx="39" cy="39" r="2.4" fill="#0b2b33"/><path d="M26 47q6 3 12-1" stroke="#0b2b33" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M12 38c-4 8 0 16 6 18M52 38c4 8 0 16-6 18" stroke="#e9eef0" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
+
+const good = (q: number) => (q > 0.85 ? '¡Clavado!' : q > 0.4 ? 'Pasable' : 'Mal');
+
 export class Hud {
   private $: Record<string, HTMLElement> = {};
   private map = new Minimap(300);
-  private labels: { el: HTMLElement; pos: T.Vector3 }[] = [];
+  private labels = new Map<string, HTMLElement>();
+  private layer = document.getElementById('labels')!;
   private v = new T.Vector3();
   private slow = 0;
+  private menu: Menu | null = null;
+  private selected = 0;
+  private onPick: (closes: boolean) => void = () => {};
 
-  constructor(private onRestart: () => void, private debug: boolean) {
+  constructor(private debug: boolean) {
     const hud = document.getElementById('hud')!;
     hud.innerHTML = `
       <section class="box" id="top">
@@ -32,89 +42,113 @@ export class Hud {
         <div id="hold"></div>
         <div class="bar" id="fill"><i></i></div>
       </section>
-      <section class="box" id="right"><table id="ports"></table></section>
+      <section class="box" id="goal"><small>Objetivo</small><p id="goaltext"></p></section>
+      <section class="box" id="right"><p id="legend"><b class="o"></b>Tu batea <b class="d"></b>Vecina <b class="p"></b>Puerto</p></section>
+      <div id="arrow" hidden><svg viewBox="0 0 40 40" width="44" height="44"><path d="M4 8l32 12L4 32l8-12z" fill="#ffb000" stroke="#0b2b33" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
       <div id="toast" aria-live="polite"></div>
-      <div class="box" id="lift" hidden><span>Suelta en lo verde</span><div id="track"><div id="good"></div><div id="mark"></div></div></div>
+      <div class="box" id="task" hidden><div id="taskhead"><b id="taskname"></b><span id="tasktip"></span></div><div id="track"></div></div>
       <div class="box" id="prompt" hidden></div>
       <div class="box" id="debug"></div>
-      <div id="modal" hidden></div>`;
+      <div id="modal" hidden></div>
+      <div id="say" hidden><div class="box">${FACE}<div><b>Obdulia</b><p id="line"></p><small id="next"></small></div></div></div>`;
     hud.querySelectorAll<HTMLElement>('[id]').forEach((e) => (this.$[e.id] = e));
     this.$.right.prepend(this.map.el);
-    this.$.ports.innerHTML = PORTS.map((p) => `<tr><td>${p.name}</td><td></td></tr>`).join('');
-
-    const layer = document.getElementById('labels')!;
-    const label = (x: number, y: number, z: number, cls: string) => {
-      const el = document.createElement('span');
-      el.className = cls;
-      layer.append(el);
-      this.labels.push({ el, pos: new T.Vector3(x, y, z) });
-    };
-    for (const z of ZONES) label(z.x, 0.3, z.z, 'lb');
-    for (const p of PORTS) label(p.x, 0.5, p.z, 'lb port');
   }
 
-  update(sim: Sim, pose: Pose, camera: T.PerspectiveCamera, dt: number, speed: number, debugUsed: boolean) {
+  /** Oculta el panel de juego durante el arranque. */
+  setPlaying(on: boolean) { document.body.classList.toggle('intro', !on); }
+
+  update(sim: Sim, pose: Pose, goal: Objective, camera: T.PerspectiveCamera, dt: number, speed: number, debugUsed: boolean) {
     const $ = this.$;
-    this.placeLabels(pose, camera);
-    const lift = sim.lift;
-    $.lift.hidden = !lift;
-    if (lift) {
-      $.good.style.left = `${lift.lo * 100}%`;
-      $.good.style.width = `${(lift.hi - lift.lo) * 100}%`;
-      $.mark.style.left = `${lift.t * 100}%`;
-    }
-    this.map.draw(sim, pose);
+    this.placeLabels(sim, pose, camera);
+    this.placeArrow(goal, pose, camera);
+    this.drawTask(sim.task);
+    this.map.draw(sim, pose, goal);
 
     // el texto no necesita ir a 60 fps
     this.slow -= dt;
     if (this.slow > 0) return;
     this.slow = 0.1;
-    $.month.textContent = MONTHS[sim.month % 12];
     const s = Math.ceil(sim.timeLeft);
+    $.month.textContent = `Mes ${Math.min(CONFIG.time.months, sim.month + 1)} de ${CONFIG.time.months}`;
     $.left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     $.top.classList.toggle('last', sim.timeLeft <= CONFIG.time.finalWarning);
     ($.time.firstElementChild as HTMLElement).style.width = `${(100 * sim.time) / DURATION}%`;
-    $.money.textContent = eur(sim.money);
-    $.hold.textContent = `Bodega ${tons(sim.cargoKg)} de ${CONFIG.boat.hold / 1000}`;
+    $.money.textContent = eur(sim.money - sim.debt);
+    $.hold.textContent = `Bodega ${tons(sim.cargoKg)} de ${plain(sim.hold / 1000)}`;
     ($.fill.firstElementChild as HTMLElement).style.width = `${100 * sim.cargoFill}%`;
-
-    // sin carga: precio de la talla máxima; con carga: lo que pagarían por ella
-    const loaded = sim.cargo.length > 0;
-    const best = Math.max(...sim.ports.map((p) => p.factor));
-    sim.ports.forEach((p, i) => {
-      const row = ($.ports as HTMLTableElement).rows[i];
-      row.className = p.factor === best ? 'best' : '';
-      row.cells[1].textContent = loaded ? eur(sim.quote(i)) : `${eurKg(basePrice(CONFIG.mussel.maxAge) * p.factor)} el gordo`;
-    });
-    sim.zones.forEach((z, i) => {
-      const el = this.labels[i].el, ok = sim.sellable(z);
-      el.classList.toggle('no', !ok);
-      el.textContent = `${z.def.name} · ${months(z.age)}${ok ? ` · ${z.ropes} cuerdas` : ', aún cría'}`;
-    });
-    PORTS.forEach((p, i) => (this.labels[ZONES.length + i].el.textContent = `Puerto de ${p.name}`));
-
-    const spot = sim.spot();
-    let prompt = '';
-    if (spot?.kind === 'port') prompt = loaded ? `<kbd>Espacio</kbd>Vender por ${eur(sim.quote(spot.index))}` : 'Sin carga no hay trato';
-    else if (spot) {
-      const z = sim.zones[spot.index];
-      prompt = !sim.sellable(z) ? `Todavía es cría: vuelve cuando tenga ${CONFIG.mussel.minSellAge} meses`
-        : sim.cargoFill > 0.999 ? 'Bodega llena: a puerto' : '<kbd>Espacio</kbd>Mantén para izar';
+    $.goaltext.textContent = goal.text;
+    const spot = sim.moored || sim.over ? null : sim.reachable();
+    $.prompt.hidden = !spot;
+    if (spot) {
+      const what = spot.kind === 'port' ? `Atracar en ${PORTS[spot.index].name}` : spot.kind === 'raft' ? 'Amarrar en tu batea' : 'Hablar con la vecina';
+      const html = `<kbd>Espacio</kbd>${what}`;
+      if ($.prompt.innerHTML !== html) $.prompt.innerHTML = html;
     }
-    $.prompt.hidden = !prompt || !!lift || sim.over;
-    if ($.prompt.innerHTML !== prompt) $.prompt.innerHTML = prompt;
     $.debug.textContent = `WASD o flechas: navegar · P: pausa${this.debug ? ` · T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
   }
 
-  private placeLabels(pose: Pose, camera: T.PerspectiveCamera) {
-    for (const { el, pos } of this.labels) {
-      const near = Math.hypot(pos.x - pose.x, pos.z - pose.z) < 7;
-      this.v.copy(pos).project(camera);
-      const x = ((this.v.x + 1) / 2) * innerWidth, y = ((1 - this.v.y) / 2) * innerHeight;
-      const show = near && this.v.z < 1 && x > -60 && x < innerWidth + 60 && y > -20 && y < innerHeight + 20;
-      el.style.visibility = show ? 'visible' : 'hidden';
-      if (show) el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
+  private drawTask(t: Task | null) {
+    const $ = this.$, C = CONFIG;
+    $.task.hidden = !t;
+    if (!t) return;
+    let tip: string, html: string;
+    if (t.kind === 'sow') {
+      tip = 'Espacio cuando el nudo pase por la marca';
+      html = '<div class="line" style="left:20%"></div>' + t.hits.map((h, i) => {
+        const x = 20 + (C.sow.lead + i * C.sow.interval - t.t) * 32;
+        return x < -5 || x > 105 ? '' : `<i class="knot ${h === null ? '' : h > 0.4 ? 'ok' : 'ko'}" style="left:${x}%"></i>`;
+      }).join('');
+    } else if (t.kind === 'split') {
+      tip = `Espacio en cada marca · Cuerda ${t.rope + 1} de ${C.split.ropes}`;
+      const at = Math.max(0, t.t / C.split.sweep) * 100;
+      html = `<div class="rope"></div>${[1, 2].map((k) => `<div class="third" style="left:${(k * 100) / 3}%"></div>`).join('')}`
+        + t.cuts.map((c, i) => `<div class="cut ${t.scores[t.rope * 2 + i] > 0.4 ? 'ok' : 'ko'}" style="left:${c * 100}%"></div>`).join('')
+        + `<div class="mark" style="left:${at}%"></div>`;
+    } else {
+      tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio · Quedan ${t.left} · Navega para irte`;
+      html = t.lift ? `<div class="good" style="left:${t.lift.lo * 100}%;width:${(t.lift.hi - t.lift.lo) * 100}%"></div><div class="mark" style="left:${t.lift.t * 100}%"></div>` : '';
     }
+    $.taskname.textContent = TASK[t.kind];
+    $.tasktip.textContent = tip;
+    $.track.innerHTML = html;
+  }
+
+  private placeLabels(sim: Sim, pose: Pose, camera: T.PerspectiveCamera) {
+    const seen = new Set<string>();
+    const put = (id: string, x: number, y: number, z: number, cls: string, text: string, far: number) => {
+      seen.add(id);
+      let el = this.labels.get(id);
+      if (!el) {
+        el = document.createElement('span');
+        this.layer.append(el);
+        this.labels.set(id, el);
+      }
+      if (el.className !== cls) el.className = cls;
+      if (el.textContent !== text) el.textContent = text;
+      this.v.set(x, y, z).project(camera);
+      const sx = ((this.v.x + 1) / 2) * innerWidth, sy = ((1 - this.v.y) / 2) * innerHeight;
+      const show = Math.hypot(x - pose.x, z - pose.z) < far && this.v.z < 1 && sx > -60 && sx < innerWidth + 60 && sy > -20 && sy < innerHeight + 20;
+      el.style.visibility = show ? 'visible' : 'hidden';
+      if (show) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%)`;
+    };
+    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.38, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${zoneName(r.spot)}: ${raftState(r)}`, 9);
+    for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', `${TASK[j.task]} · ${eur(j.pay)}`, 6);
+    PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}`, 7));
+    for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
+  }
+
+  /** Flecha en el borde cuando el objetivo no se ve. */
+  private placeArrow(goal: Objective, pose: Pose, camera: T.PerspectiveCamera) {
+    this.v.set(goal.x, 0.2, goal.z).project(camera);
+    const inside = this.v.z < 1 && Math.abs(this.v.x) < 0.92 && Math.abs(this.v.y) < 0.88;
+    this.$.arrow.hidden = inside;
+    if (inside) return;
+    // dirección en el plano del agua, girada a la cámara: vale también para lo que queda detrás
+    const e = camera.matrixWorld.elements, dx = goal.x - pose.x, dz = goal.z - pose.z;
+    const right = dx * e[0] + dz * e[2], l = Math.hypot(e[8], e[10]), ahead = -(dx * e[8] + dz * e[10]) / l;
+    const a = Math.atan2(-ahead, right), r = Math.min(innerWidth, innerHeight) * 0.3;
+    this.$.arrow.style.transform = `translate(${innerWidth / 2 + Math.cos(a) * r}px,${innerHeight * 0.55 + Math.sin(a) * r}px) translate(-50%,-50%) rotate(${a}rad)`;
   }
 
   toast(text: string, cls = '') {
@@ -123,51 +157,104 @@ export class Hud {
     p.className = cls;
     this.$.toast.append(p);
     while (this.$.toast.children.length > 2) this.$.toast.firstElementChild!.remove();
-    setTimeout(() => p.remove(), 2800);
+    setTimeout(() => p.remove(), 2600);
   }
 
-  handle(e: SimEvent, sim: Sim) {
+  handle(e: SimEvent) {
     switch (e.type) {
-      case 'month': {
-        const b = sim.ports.reduce((a, p) => (p.factor > a.factor ? p : a));
-        return this.toast(`${MONTHS[e.month % 12]}: hoy paga mejor ${b.def.name}`);
-      }
-      case 'rope':
-        return e.perfect ? this.toast(`¡Arriba! ${tons(e.kg)}`, 'good') : this.toast(`Se te fueron ${tons(e.lost)} al fondo`, 'bad');
-      case 'overflow': return this.toast('No cabe más: el resto, para los pulpos', 'bad');
-      case 'emptied': return this.toast(`${sim.zones[e.zone].def.name}, limpio. A criar otra vez`);
-      case 'tooYoung': return this.toast('Eso es cría, ho. Déjalo medrar');
+      case 'beat': case 'cut': return this.toast(good(e.quality), e.quality > 0.4 ? 'good' : 'bad');
+      case 'rope': return e.perfect ? this.toast(`¡Arriba! ${tons(e.kg)}`, 'good') : this.toast(`Se te fueron ${tons(e.lost)} al fondo`, 'bad');
       case 'holdFull': return this.toast('Bodega llena. Tira para puerto');
-      case 'nothingToSell': return this.toast('¿Y qué vendes, el agua?');
-      case 'sold': return this.toast(`Vendido en ${PORTS[e.port].name}: ${eur(e.money)}`, 'good');
+      case 'taskDone': return e.task === 'harvest' ? undefined : this.toast(`${TASK[e.task]}: ${Math.round(e.score * 100)} % bien hecho`, e.score > 0.5 ? 'good' : 'bad');
+      case 'paid': return this.toast(`Jornal: ${eur(e.money)}`, 'good');
+      case 'sold': return this.toast(`Vendido: ${eur(e.money)}`, 'good');
+      case 'bought': return this.toast({ motor: 'Motor nuevo. Ruge que da gusto', hold: 'Bodega grande. Ya cabe una batea entera', raft: 'Batea nueva. Enhorabuena, más trabajo' }[e.upgrade], 'good');
       case 'bump': return this.toast('¡Ojo a las piedras!', 'bad');
-      case 'finalWarning': return this.toast(`Quedan ${CONFIG.time.finalWarning} s. Lo que siga a bordo no cuenta`, 'bad');
-      case 'over': return;
     }
   }
 
-  setPaused(on: boolean) {
-    this.$.modal.hidden = !on;
-    if (on) this.$.modal.innerHTML = '<div><h1>Pausa</h1><p>El mejillón también descansa. Pulsa P para seguir.</p></div>';
-  }
+  // --- Obdulia
 
-  showEnd(sim: Sim, debugUsed: boolean) {
-    const old = readRecord(), record = !debugUsed && sim.money > old;
-    if (record) saveRecord(sim.money);
+  say(text: string, next: string) {
+    this.$.say.hidden = false;
+    this.$.line.textContent = text;
+    this.$.next.textContent = next;
+  }
+  hush() { this.$.say.hidden = true; }
+
+  // --- menús: flechas y Espacio, números, o ratón
+
+  openMenu(menu: Menu, onPick: (closes: boolean) => void, keep = false) {
+    this.menu = menu;
+    this.onPick = onPick;
+    if (!keep) this.selected = Math.max(0, menu.options.findIndex((o) => o.run));
+    this.selected = Math.min(this.selected, menu.options.length - 1);
+    if (!menu.options[this.selected].run) this.move(1);
     const m = this.$.modal;
     m.hidden = false;
-    this.$.toast.replaceChildren();
-    m.innerHTML = `<div>
-      <p>Fin de la campaña. Tu rango:</p><h1>${rankFor(sim.money)}</h1>
-      <dl><dt>Dinero ganado</dt><dd>${eur(sim.money)}</dd>
-      <dt>Mejillón vendido</dt><dd>${tons(sim.soldKg)}</dd>
-      ${sim.cargoKg > 1 ? `<dt>A bordo sin vender</dt><dd>${tons(sim.cargoKg)}</dd>` : ''}
-      <dt>Récord</dt><dd>${eur(record ? sim.money : old)}</dd></dl>
-      ${record ? '<p>¡Récord nuevo! Hoy invitas tú.</p>' : ''}
-      ${debugUsed ? '<small>Con el tiempo acelerado no se guarda récord.</small>' : ''}
-      <button class="act">Otra campaña (Intro)</button></div>`;
-    m.querySelector('button')!.onclick = this.onRestart;
+    m.replaceChildren();
+    const box = document.createElement('div');
+    const h = document.createElement('h1'), p = document.createElement('p'), list = document.createElement('div');
+    h.textContent = menu.title;
+    p.textContent = menu.text;
+    list.className = 'opts';
+    menu.options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.disabled = !o.run;
+      b.innerHTML = '<kbd></kbd><span><b></b><small></small></span>';
+      b.querySelector('kbd')!.textContent = String(i + 1);
+      b.querySelector('b')!.textContent = o.label;
+      b.querySelector('small')!.textContent = o.detail;
+      b.onclick = () => this.pick(i);
+      list.append(b);
+    });
+    box.append(h, p, list);
+    m.append(box);
+    this.mark();
+  }
+  closeMenu() {
+    this.menu = null;
+    this.$.modal.hidden = true;
   }
 
-  hideModal() { this.$.modal.hidden = true; }
+  menuKey(code: string) {
+    if (!this.menu) return;
+    if (code === 'ArrowDown' || code === 'KeyS') this.move(1);
+    else if (code === 'ArrowUp' || code === 'KeyW') this.move(-1);
+    else if (code === 'Space' || code === 'Enter') return this.pick(this.selected);
+    else if (code === 'Escape') return this.pick(this.menu.options.length - 1);
+    else if (/^(Digit|Numpad)[1-9]$/.test(code)) return this.pick(Number(code.slice(-1)) - 1);
+    this.mark();
+  }
+  private move(d: number) {
+    const o = this.menu!.options;
+    do this.selected = (this.selected + d + o.length) % o.length; while (!o[this.selected].run);
+  }
+  private mark() {
+    this.$.modal.querySelectorAll('.opts button').forEach((b, i) => b.classList.toggle('sel', i === this.selected));
+  }
+  private pick(i: number) {
+    const o = this.menu?.options[i];
+    if (!o?.run) return;
+    this.selected = i;
+    o.run();
+    this.onPick(!!o.closes);
+  }
+
+  // --- final
+
+  endMenu(sim: Sim, debugUsed: boolean, again: () => void): Menu {
+    this.$.toast.replaceChildren();
+    const result = sim.finalResult, old = readRecord(), record = !debugUsed && result > old, st = sim.stats;
+    if (record) saveRecord(result);
+    const water = result - sim.money + sim.debt;
+    const lines = [
+      `Resultado: ${eur(result)}, con ${eur(water)} de mejillón en el agua.`,
+      `Ventas: ${eur(st.soldMoney)} por ${tons(st.soldKg)}. Jornales: ${eur(st.jobMoney)}. Gastos: ${eur(st.spent)}.`,
+      sim.cargoKg > 1 ? `Se quedaron ${tons(sim.cargoKg)} a bordo sin vender.` : '',
+      record ? '¡Récord nuevo! Hoy invitas tú.' : `Récord: ${eur(old)}.`,
+      debugUsed ? 'Con el tiempo acelerado no se guarda récord.' : '',
+    ];
+    return { title: rankFor(result), text: lines.filter(Boolean).join('\n'), options: [{ label: 'Otra campaña', detail: 'Obdulia ya no repite lo que sabes', closes: true, run: again }] };
+  }
 }
