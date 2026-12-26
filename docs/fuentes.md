@@ -81,6 +81,18 @@ Posiciones consultadas el 26-12-2026 en OpenStreetMap (© colaboradores de OpenS
 - **San Simón es sólo un dibujo.** No está en la costa simplificada, así que en las reglas del juego sigue siendo agua: no se choca con ella y se vuelve transparente al acercarse.
 - El pueblo pegado al muelle de Moaña está en Tirán, donde el juego tiene el puerto; el centro de Moaña queda más al fondo, en su sitio.
 
+## La ría viva
+
+Todo este apartado es decorado y no sale de ninguna fuente. No cambia reglas, precios ni mareas.
+
+- **Calendario.** Que la campaña empiece en marzo, y que cada mes tenga un solo día con su noche, es cosa del juego. El tiempo que hace cada mes es orientativo, no datos de clima.
+- **Fiestas.** Hogueras, verbena, fuegos, noria y árbol no copian ninguno real. Tampoco sus fechas exactas ni sus sitios.
+- **Tráfico.** Las rutas del barco de pasaje, los pesqueros, el crucero y el mercante son inventadas, sin horarios ni navieras.
+- **Faros.** El ritmo y el alcance de los haces son inventados: no sirven para navegar. El de A Guía también es decorado.
+- **Tren.** Pasa sólo por el viaducto que sigue en servicio. El modelo es genérico.
+- **Ardora.** La estela azul es un recurso visual. En el juego no tiene relación con la marea roja ni avisa de nada.
+- **Arroaces, cormoranes y peces.** Tamaños exagerados para que se vean; dónde y cuándo salen es azar.
+
 ## Caderno
 
 Las doce fichas (`src/ui/notebook.ts`) usan sólo lo que figura arriba, cada una con su enlace. Un test comprueba que toda fuente citada en el juego está en este documento. No hay ficha de temporales, vecinas ni conservera porque no se ha contrastado nada sobre ellos.

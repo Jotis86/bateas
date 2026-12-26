@@ -14,6 +14,7 @@ El pulido de diciembre de 2026 arregló lo que se notaba jugando: contratos con 
 
 ## Sonido
 
+- El volumen de la ría (lluvia, puerto, grillos, campanas) está ajustado midiendo la señal, no de oído.
 - No hay música, sólo efectos y ambiente. Si se añade, necesita su propio volumen.
 
 ## Técnica

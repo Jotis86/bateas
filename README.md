@@ -16,6 +16,8 @@ Tres bateas, un barco y dieciocho meses en la ría de Vigo. Juego 3D de navegado
 | :-: | :-: |
 | ![Final](docs/capturas/final.jpg) | ![Banderas](docs/capturas/banderas.jpg) |
 
+![El año en la ría: verano, San Xoán, verbena, ardora, orballo y Navidad](docs/capturas/ria-viva.jpg)
+
 > **Datos inventados.** Mareas rojas, cierres, precios y contratos son del juego. No sirve para saber si una zona está abierta. Lo que sí es real está en el Caderno, con su fuente.
 
 ## Cómo se juega
@@ -33,6 +35,8 @@ Siembra, desdobla, cosecha y vende. Obdulia te lo va contando, y siempre hay un 
 
 - El reloj se para en puerto, al amarrar y mientras habla Obdulia.
 - Hay 42 banderas para el barco: las de las comunidades, Ceuta y Melilla, y veintiuna frikis. Once se ganan jugando.
+- **El año pasa.** La campaña va de marzo a agosto del año siguiente, y cada mes tiene su día y su noche. Verano, San Xoán, verbenas, orballo y Navidad son decorado: no cambian precios, mareas ni navegación.
+- **Tres volúmenes** en Opciones: efectos, mar y motor, y la ría (puerto, campanas, lluvia, grillos).
 - **El fin del mapa** es niebla: la corriente frena el barco y lo trae de vuelta, con el reloj en marcha. Dentro no hay nada. Casi nada.
 - La campaña se guarda sola en el navegador donde juegas, con un aviso pequeño cada vez. Para irte, «Guardar y salir» en la pausa; para volver, «Continuar» en la portada. Si sales a media tarea, vuelves a justo antes de empezarla.
 - **Compartir** está en la pausa, en puerto y en el resumen final: X, WhatsApp, LinkedIn, descargar la imagen o copiar el enlace. El juego nunca publica nada: abre la red con el texto puesto y decides tú.
@@ -72,6 +76,7 @@ Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y la
 
 - `src/sim`: las reglas, sin pantalla ni 3D. Con la misma semilla y las mismas órdenes sale siempre lo mismo.
 - `src/render`: la ría, el barco y la escena submarina, con Three.js.
+  El calendario y las sorpresas salen de `src/render/year.ts`, con un azar aparte que no toca la partida.
 - `src/ui`: paneles, menús, textos, Caderno, final y tarjetas. Las banderas frikis se dibujan en `src/flagart.ts`.
 - `src/config.ts`: todos los números de equilibrio.
 - `src/version.ts`: versión de las reglas. Si cambian, hay que subirla para que los retos y guardados antiguos avisen; un test lo recuerda.
