@@ -25,10 +25,17 @@ Regla: lo que no se pueda comprobar no lo afirma Obdulia ni el Caderno.
 - **Vecinas, jornales, fiado y mejoras.** Inventados. Obdulia también.
 - **Mapa.** La costa es de OpenStreetMap. La posición de los polígonos es orientativa y cinco se han corrido un poco para que el barco pase: Redondela A, Redondela C, Vigo A, Cangas C y Cangas E.
 
-## Para la fase 2B (leído, aún sin usar)
+## Fase 2B: imprevistos
 
-- El Intecmar decide cierres y reaperturas según sus muestreos de biotoxinas [4]. En el juego la muestra la tomará quien juega; el Caderno debe aclararlo.
-- La ría de Vigo-Baiona tiene 13 polígonos y 498 bateas [2]. La maqueta usa 12 polígonos.
+| En el juego | Lo publicado | Fuente |
+| --- | --- | --- |
+| Las microalgas con toxina cierran polígonos, y se reabren con análisis limpios | El Intecmar vigila las biotoxinas por zonas y con ese control se establecen cierres y reaperturas | [4], [5] |
+| La boca se cierra más que el fondo | Entre 1998 y 2020, los polígonos más exteriores de cada ría tuvieron más días de cierre | [5] |
+| Un aviso no es una certeza | La norma distingue un estado con especies tóxicas en el agua y sin toxicidad en el mejillón | [6] |
+
+**Inventado:** los porcentajes, tiempos y alcance de cada marea; que la muestra la tome quien juega (la toma el sistema oficial de control); el análisis de la carga en puerto y su probabilidad; que las primeras mareas no dejen toxina a bordo; las cuerdas que suelta un temporal y que en la boca se pierdan más; los contratos, las primas y la depuradora que se satura; y la entresaca (que las cuerdas que quedan engorden más). El agua roja es un recurso visual: ni toda marea tóxica se ve ni toda agua teñida es tóxica, pero esto último **no se ha contrastado** y no debe decirse en el juego sin fuente.
+
+El juego no sirve para saber si una zona está abierta. La ría de Vigo-Baiona tiene 13 polígonos y 498 bateas [2]; el mapa usa 12.
 
 ## Referencias
 
@@ -37,3 +44,6 @@ Regla: lo que no se pueda comprobar no lo afirma Obdulia ni el Caderno.
 3. Xunta de Galicia, *Decreto 174/2002* (DOG 97, 22-05-2002), artículo 35: https://www.xunta.gal/dog/Publicados/2002/20020522/Anuncio8072_es.html
    No se ha comprobado si hay cambios posteriores.
 4. Xunta de Galicia, reapertura de polígonos en la ría de Vigo: https://www.xunta.gal/es/notas-de-prensa/-/nova/019269/mar-autoriza-reapertura-los-primeros-poligonos-bateeros-mejillon-ria-vigo
+5. Xunta de Galicia, *Galicia realiza 10.000 análisis anuales de biotoxinas*: https://www.xunta.gal/es/hemeroteca/-/nova/130476/galicia-realiza-10-000-analisis-anuales-biotoxinas-que-garantizan-venta-consumo
+6. Xunta de Galicia, *Orden de 14 de noviembre de 1995* (DOG 221, 17-11-1995), planes A y B: https://www.xunta.gal/dog/Publicados/1995/19951117/AnuncioAB56_es.html
+   No se ha comprobado si sigue vigente.
