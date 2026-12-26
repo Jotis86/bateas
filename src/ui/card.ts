@@ -82,7 +82,7 @@ export async function drawCard(d: CardData, shape: Shape, photo: HTMLCanvasEleme
   line(name, x + m, y + 302 * k, 800, 50 * k, room, ink);
   line(sub, x + m, y + 352 * k, 600, 34 * k, room, soft);
   wrap(d.fact, x + m, y + 424 * k, 36 * k, max, ink);
-  line('Bateas · una campaña en la ría de Vigo', x + m, y + ph - 40, 600, 26 * k, max, soft);
+  line('Bateas • una campaña en la ría de Vigo', x + m, y + ph - 40, 600, 26 * k, max, soft);
   return c;
 }
 export const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('sin imagen'))), 'image/jpeg', 0.9));

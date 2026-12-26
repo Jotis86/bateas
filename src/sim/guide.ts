@@ -43,6 +43,13 @@ export function objective(sim: Sim): Objective {
     if (r) return at(r, `Desdobla la cría de ${zoneOf(r)}`, 'Va apretada: así ni crece ni aguanta', true);
   }
 
+  // al final sólo cuenta lo vendido, y la mitad de lo que quede en el agua
+  if (sim.timeLeft <= CONFIG.time.finalWarning) {
+    if (sim.cargo.length) return port('Vende ya en puerto', 'Se acaba: lo que lleves a bordo no cuenta');
+    const last = sim.timeLeft > 12 && !sim.holdFull ? rafts.find((r) => r.size >= cycle.bestFrom - 1 && sim.tasksFor(r).includes('harvest')) : null;
+    return last ? at(last, `Último viaje: ${zoneOf(last)}`, 'En el agua vale la mitad') : port('Acaba en puerto', 'Ya no da tiempo a más. Buena campaña');
+  }
+
   // imprevistos: tienen hora
   const near = (l: Raft[]) => l.reduce<Raft | null>((a, r) => {
     const d = (q: Raft) => Math.hypot(RAFTS[q.spot].x - sim.boat.x, RAFTS[q.spot].z - sim.boat.z);

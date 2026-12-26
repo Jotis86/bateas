@@ -9,6 +9,7 @@ import { eur, months, plain, tons } from './format';
 import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
 import { read, write } from '../store';
 import { forTouch } from './texts';
+import { summary } from './summary';
 import { Minimap } from './minimap';
 import { OBDULIA } from './obdulia';
 
@@ -86,6 +87,7 @@ export class Hud {
     this.slow -= dt;
     if (this.slow > 0) return;
     this.slow = 0.1;
+    if (this.idle.length) this.nextToast();
     const s = Math.ceil(sim.timeLeft);
     $.month.textContent = `Mes ${Math.min(CONFIG.time.months, sim.month + 1)} de ${CONFIG.time.months}`;
     $.left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -107,7 +109,7 @@ export class Hud {
       const html = `<kbd>Espacio</kbd>${what}`;
       if ($.prompt.innerHTML !== html) $.prompt.innerHTML = html;
     }
-    $.debug.textContent = `WASD o flechas: navegar · B: bodega · P: pausa · M: sonido${this.debug ? ` · T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
+    $.debug.textContent = `WASD o flechas: navegar • B: bodega • P: pausa • M: sonido${this.debug ? ` • T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
   }
 
   /** El dinero corre hasta su nueva cifra, con lo que entra o sale al lado. */
@@ -175,7 +177,7 @@ export class Hud {
       if (this.isWarning(sim)) list.push(['warn', `Suben las microalgas: ${percent(sim.tideChance)} de marea roja`]);
       if (n || !this.isWarning(sim)) list.push(['bad', n ? `Marea roja: ${n} ${n === 1 ? 'polígono cerrado' : 'polígonos cerrados'}` : 'Marea roja: entra por la boca']);
     }
-    if (c) list.push(['', `Contrato en ${PORTS[c.port].name}: ${tons(c.delivered + sim.contractKg())} de ${tons(c.kg)} · ${clock(c.until)}`]);
+    if (c) list.push(['', `Contrato en ${PORTS[c.port].name}: ${tons(c.delivered + sim.contractKg())} de ${tons(c.kg)} • ${clock(c.until)}`]);
     if (sim.rejectRisk() > 0) lotText(sim).forEach((t, i) => list.push([{ low: '', medium: 'warn', high: 'bad' }[sim.riskLevel(sim.lotRisk(sim.cargo[i]))], t]));
     this.$.alerts.hidden = !list.length;
     const key = JSON.stringify(list);
@@ -199,16 +201,16 @@ export class Hud {
       tip = 'Espacio cuando el nudo pase por la marca';
       html = '<div class="line" style="left:20%;' + wide + '"></div>' + t.hits.map((h, i) => {
         const x = 20 + (t.beats[i] - t.t) * 32;
-        return x < -5 || x > 105 ? '' : `<i class="knot ${h === null ? '' : h > 0.4 ? 'ok' : 'ko'}" style="left:${x}%"></i>`;
+        return x < -5 || x > 105 ? '' : `<i class="knot ${h === null ? '' : h > 0.4 ? 'ok' : 'ko'}" style="left:${x}%">${h === null ? '' : h > 0.4 ? '✓' : '✕'}</i>`;
       }).join('');
     } else if (t.kind === 'split') {
-      tip = `Espacio en cada marca · Cuerda ${t.rope + 1} de ${C.split.ropes}`;
+      tip = `Espacio en cada marca • Cuerda ${t.rope + 1} de ${C.split.ropes}`;
       const at = Math.max(0, t.at) * 100;
       html = `<div class="rope"></div>${[1, 2].map((k) => `<div class="third" style="left:${(k * 100) / 3}%;${wide}"></div>`).join('')}`
-        + t.cuts.map((c, i) => `<div class="cut ${t.scores[t.rope * 2 + i] > 0.4 ? 'ok' : 'ko'}" style="left:${c * 100}%"></div>`).join('')
+        + t.cuts.map((c, i) => `<div class="cut ${t.scores[t.rope * 2 + i] > 0.4 ? 'ok' : 'ko'}" style="left:${c * 100}%"><i>${t.scores[t.rope * 2 + i] > 0.4 ? '✓' : '✕'}</i></div>`).join('')
         + `<div class="mark" style="left:${at}%"></div>`;
     } else {
-      tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio · Quedan ${t.left}${sim.pull(t) > 1 && t.left > 1 ? ` · ×${Math.min(t.left, sim.pull(t))}` : ''} · Navega para irte`;
+      tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio • Quedan ${t.left}${sim.pull(t) > 1 && t.left > 1 ? ` • ×${Math.min(t.left, sim.pull(t))}` : ''} • Navega para irte`;
       html = t.lift ? `<div class="good" style="left:${t.lift.lo * 100}%;width:${(t.lift.hi - t.lift.lo) * 100}%"></div><div class="mark" style="left:${t.lift.t * 100}%"></div>` : '';
     }
     $.taskname.textContent = TASK[t.kind] + (t.rough ? ' con mala mar' : '');
@@ -250,9 +252,10 @@ export class Hud {
       if (show) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%)`;
     };
     for (const p of PLACES) put(`t${p.name}`, p.x, p.y, p.z, 'pl', p.name, 15);
-    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.37, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${sim.closed[RAFTS[r.spot].zone] ? `✕ ${zoneName(r.spot)}: cerrado${r.stage === 'empty' ? '' : `, ${months(r.size)}`}` : `${zoneName(r.spot)}: ${raftState(r)}`}`, 9);
-    for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', [TASK[j.task], eur(j.pay), VARIANT[j.variant], `${Math.max(0, Math.ceil(j.expires - sim.time))} s`].filter(Boolean).join(' · '), 6);
-    PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}${sim.glut(i) > 0.03 ? ` · depuradora saturada −${percent(sim.glut(i))}` : ''}`, 7));
+    // el triángulo dice lo mismo que el color: ahí hay algo que hacer
+    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.37, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${sim.closed[RAFTS[r.spot].zone] ? `✕ ${zoneName(r.spot)}: cerrado${r.stage === 'empty' ? '' : `, ${months(r.size)}`}` : `${sim.tasksFor(r).length ? '▸ ' : ''}${zoneName(r.spot)}: ${raftState(r)}`}`, 9);
+    for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', [TASK[j.task], eur(j.pay), VARIANT[j.variant], `${Math.max(0, Math.ceil(j.expires - sim.time))} s`].filter(Boolean).join(' • '), 6);
+    PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}${sim.glut(i) > 0.03 ? ` • depuradora saturada −${percent(sim.glut(i))}` : ''}`, 7));
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
   }
 
@@ -270,7 +273,8 @@ export class Hud {
   }
 
   /** Avisos de arriba: de uno en uno en pantalla pequeña y de dos en dos en grande; el resto espera turno. */
-  toast(text: string, cls = '') {
+  toast(text: string, cls = '', idle = false) {
+    if (idle) { if (!this.idle.includes(text)) this.idle.push(text); return this.nextToast(); }
     if (this.queue.some(([t]) => t === text)) return;
     this.queue.push([text, cls]);
     // si se acumulan, lo bueno puede esperar sentado
@@ -278,8 +282,11 @@ export class Hud {
     this.nextToast();
   }
   private queue: [string, string][] = [];
+  /** Noticias sin prisa: salen cuando no hay menú ni tarea que tapar. */
+  private idle: string[] = [];
   private nextToast() {
     const room = innerWidth <= 760 || innerHeight <= 520 ? 1 : 2;
+    if (!this.queue.length && this.idle.length && this.$.modal.hidden && this.$.task.hidden) this.queue.push([this.idle.shift()!, 'good idle']);
     // primero el sello, luego los detalles
     while (this.queue.length && !this.stamps.length && this.$.toast.children.length < room) {
       const [text, cls] = this.queue.shift()!, p = document.createElement('p');
@@ -291,7 +298,7 @@ export class Hud {
     }
   }
   /** Partida nueva: nada de la anterior. */
-  clear() { this.queue = []; this.stamps = this.stamps.slice(0, 1); this.$.toast.replaceChildren(); this.$.stamp.getAnimations().forEach((a) => a.finish()); }
+  clear() { this.queue = []; this.idle = []; this.stamps = this.stamps.slice(0, 1); this.$.toast.replaceChildren(); this.$.stamp.getAnimations().forEach((a) => a.finish()); }
 
   handle(e: SimEvent, sim: Sim) {
     const mine = (zone: number) => sim.rafts.some((r) => RAFTS[r.spot].zone === zone);
@@ -338,6 +345,7 @@ export class Hud {
 
   openMenu(menu: Menu, onPick: (closes: boolean) => void, keep = false) {
     this.menu = menu;
+    this.$.toast.querySelectorAll('.idle').forEach((p) => p.remove());
     this.onPick = onPick;
     if (!keep) this.selected = menu.start ?? Math.max(0, menu.options.findIndex((o) => o.run));
     this.selected = Math.min(this.selected, menu.options.length - 1);
@@ -413,21 +421,17 @@ export class Hud {
 
   // --- final
 
-  endMenu(sim: Sim, look: Look, debugUsed: boolean, rival: string, share: () => void, again: () => void): Menu {
+  endMenu(sim: Sim, look: Look, debugUsed: boolean, rival: string, flags: string[], go: { again: () => void; dare: () => void; share: () => void }): Menu {
     this.clear();
-    const result = sim.finalResult, old = read(RECORD_KEY, 0), record = !debugUsed && result > old, st = sim.stats;
+    const result = sim.finalResult, old = read(RECORD_KEY, 0), record = !debugUsed && result > old;
     if (record) write(RECORD_KEY, Math.round(result));
-    const water = result - sim.money + sim.debt;
-    const lines = [
-      `${look.skipper ? `${look.skipper}, a` : 'A'} bordo del «${look.boat}», de ${look.home}.`,
-      rival,
-      `Resultado: ${eur(result)}, con ${eur(water)} de mejillón en el agua.`,
-      `Ventas: ${eur(st.soldMoney)} por ${tons(st.soldKg)}. Jornales: ${eur(st.jobMoney)}. Gastos: ${eur(st.spent)}.`,
-      `Cargas rechazadas: ${st.rejected}. Contratos cumplidos: ${st.contracts}. Cuerdas perdidas por temporal: ${st.ropesLost}.`,
-      sim.cargoKg > 1 ? `Se quedaron ${tons(sim.cargoKg)} a bordo sin vender.` : '',
-      record ? '¡Récord nuevo! Hoy invitas tú.' : `Récord: ${eur(old)}.`,
-      debugUsed ? 'Con el tiempo acelerado no se guarda récord.' : '',
-    ];
-    return { title: rankFor(result), text: lines.filter(Boolean).join('\n'), options: [{ label: 'Compartir', detail: 'Tarjeta con tu barco y un reto para quien se atreva', run: share }, { label: 'Otra campaña', detail: 'Vuelve a la portada', run: again }] };
+    return {
+      title: rankFor(result), text: '', cls: 'endpage', esc: -1, extra: summary({ sim, look, result, old, record, rival, flags, debugUsed }),
+      options: [
+        { label: 'Otra campaña', detail: '', run: go.again },
+        { label: 'Retar', detail: debugUsed ? 'Con el tiempo acelerado no hay reto' : 'Que alguien juegue esta misma', run: debugUsed ? undefined : go.dare },
+        { label: 'Compartir', detail: 'La tarjeta con tu barco', run: go.share },
+      ],
+    };
   }
 }

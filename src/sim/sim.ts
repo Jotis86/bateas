@@ -39,7 +39,11 @@ export interface Raft {
   /** Colector colgado: tandas de cría que le quedan y desde cuándo está lista la siguiente. */
   collector?: { rounds: number; ready: number };
   warned: boolean;
+  /** Valor de lo que ha dado una batea comprada, y cuándo se compró. */
+  bought?: { month: number; cost: number; gave: number };
 }
+/** Algo que te hizo ganar o perder, con su cuenta aproximada en euros. */
+export interface Note { kind: 'contract' | 'late' | 'reinforce' | 'storm' | 'rejected' | 'early' | 'spill' | 'overripe' | 'lateSplit' | 'goodPrice' | 'badPrice' | 'raft'; money: number; month: number; place: string }
 export interface Contract { port: number; kg: number; delivered: number; bonus: number; /** Último instante para entregar. */ until: number }
 export interface Port { def: PortDef; factor: Record<Buyer, number>; /** Kilos que la depuradora aún tiene de ti. */ served: number }
 export interface Lot {
@@ -133,7 +137,7 @@ export function rankFor(money: number): string {
 }
 
 /** Lo que se guarda tal cual. */
-const PLAIN = ['seed', 'time', 'month', 'over', 'money', 'debt', 'rafts', 'jobs', 'cargo', 'moored', 'motor', 'bigHold', 'boat', 'stats', 'tides', 'storms', 'offer', 'contract', 'crane', 'crew', 'closed', 'log', 'sampled', 'freeSeed'] as const;
+const PLAIN = ['seed', 'time', 'month', 'over', 'money', 'debt', 'rafts', 'jobs', 'cargo', 'moored', 'motor', 'bigHold', 'boat', 'stats', 'tides', 'storms', 'offer', 'contract', 'crane', 'crew', 'closed', 'log', 'sampled', 'freeSeed', 'diary'] as const;
 export type SimState = Pick<Sim, (typeof PLAIN)[number]> & {
   learned: JobKind[]; passed: boolean; ports: Omit<Port, 'def'>[]; random: number[]; events: SimEvent[];
   hidden: [number, boolean, number, boolean, boolean, number];
@@ -169,6 +173,8 @@ export class Sim {
   closed: boolean[] = ZONES.map(() => false);
   /** Edad y kilos de cada cuerda izada, para medir estrategias. */
   readonly log: { size: number; kg: number }[] = [];
+  /** Lo bueno y lo malo de la campaña, para el resumen. No cambia nada del juego. */
+  diary: Note[] = [];
   private belief = 0;
 
   private rng: SavedRng;
@@ -408,6 +414,25 @@ export class Sim {
     return best;
   }
 
+  // --- diario
+
+  /** Apunta en euros; lo mismo en el mismo sitio y por las mismas fechas se suma. */
+  private note(kind: Note['kind'], money: number, place: string) {
+    if (!money) return;
+    const old = this.diary.findLast((n) => n.kind === kind && n.place === place && this.month - n.month <= 1);
+    if (old) old.money += money;
+    else this.diary.push({ kind, money, month: this.month, place });
+  }
+  private place(r: Raft) { return ZONES[RAFTS[r.spot].zone].name; }
+  /** Lo que valdrán unas cuerdas cuando estén en su punto, según lo crecidas que van. */
+  private ropesWorth(r: Raft, ropes: number) { return ropes * C.raft.ropeKg * r.stock * C.market.depuratorBest * Math.min(1, r.size / C.cycle.bestFrom); }
+  /** Mejor y peor decisión de la campaña; null si ninguna pasa de calderilla. */
+  highlights(): { best: Note | null; worst: Note | null } {
+    const all = [...this.diary, ...this.rafts.flatMap((r): Note[] => (r.bought ? [{ kind: 'raft', money: r.bought.gave + this.waterValue(r) - r.bought.cost, month: r.bought.month, place: this.place(r) }] : []))].sort((a, b) => b.money - a.money);
+    const best = all[0], worst = all[all.length - 1];
+    return { best: best?.money >= 100 ? best : null, worst: worst?.money <= -100 ? worst : null };
+  }
+
   // --- órdenes (menús)
 
   /** Lo que esté pulsado al volver de un menú no cuenta hasta que se suelte. */
@@ -465,12 +490,15 @@ export class Sim {
     if (this.moored?.kind !== 'port') return false;
     const port = this.moored.index, { kg, money } = this.quote(port, buyer);
     if (kg <= 0 || !this.passAnalysis()) return false;
+    const sold = this.cargo.filter((l) => basePrice(l.size, buyer) > 0);
     this.cargo = this.cargo.filter((l) => basePrice(l.size, buyer) <= 0);
     this.passed = this.cargo;
     this.earn(money);
     this.book(buyer, kg, money);
     if (buyer === 'depurator') this.ports[port].served += kg;
     this.events.push({ type: 'sold', buyer, kg, money });
+    const usual = sold.reduce((q, l) => q + l.kg * basePrice(l.size, buyer), 0);
+    this.note(money > usual ? 'goodPrice' : 'badPrice', money - usual, PORTS[port].name);
     return true;
   }
 
@@ -483,6 +511,7 @@ export class Sim {
     if (this.luck() < this.rejection(bad / kg)) {
       const money = this.cargo.reduce((q, l) => q + l.kg * Math.max(basePrice(l.size, 'depurator'), basePrice(l.size, 'cannery')), 0);
       this.stats.rejected++;
+      if (this.moored?.kind === 'port') this.note('rejected', -money, PORTS[this.moored.index].name);
       this.cargo = [];
       this.events.push({ type: 'rejected', kg, money });
       return false;
@@ -513,7 +542,7 @@ export class Sim {
     else {
       const spot = OWN_SPOTS[this.rafts.length];
       this.jobs = this.jobs.filter((j) => j.spot !== spot);
-      this.rafts.push({ spot, stage: 'empty', age: 0, size: 0, stock: 0, ropes: 0, reinforced: 0, warned: false });
+      this.rafts.push({ spot, stage: 'empty', age: 0, size: 0, stock: 0, ropes: 0, reinforced: 0, warned: false, bought: { month: this.month, cost, gave: 0 } });
     }
     this.events.push({ type: 'bought', upgrade: u });
     return true;
@@ -570,6 +599,7 @@ export class Sim {
       this.stats.contracts++;
       this.stats.contractMoney += c.bonus + money;
       this.contract = null;
+      this.note('contract', c.bonus, PORTS[c.port].name);
       this.events.push({ type: 'contractDone', bonus: c.bonus });
     }
     return true;
@@ -658,6 +688,7 @@ export class Sim {
     this.watchTides(before);
     this.watchStorms(before);
     if (this.contract && this.time > this.contract.until) {
+      this.note('late', -this.contract.bonus, PORTS[this.contract.port].name);
       this.contract = null;
       this.events.push({ type: 'contractLate' });
     }
@@ -695,8 +726,10 @@ export class Sim {
       if (now(q.start)) {
         let lost = 0, saved = 0;
         for (const r of this.rafts) {
-          const n = this.stormLoss(r);
-          if (r.stage !== 'empty') saved += this.stormLoss({ ...r, reinforced: 0 }) - n;
+          const n = this.stormLoss(r), kept = this.stormLoss({ ...r, reinforced: 0 }) - n;
+          saved += kept;
+          if (kept) this.note('reinforce', this.ropesWorth(r, kept) - C.storm.reinforceCost, this.place(r));
+          else this.note('storm', -this.ropesWorth(r, n), this.place(r));
           r.ropes -= n;
           lost += n;
           r.reinforced = 0;
@@ -741,8 +774,9 @@ export class Sim {
     const y = C.cycle, late = r.stage === 'cria' && r.age >= y.splitLate;
     r.age += months;
     r.size += months * (late ? y.lateGrowth : 1);
-    if (late) r.stock *= Math.exp(-y.lateLossPerMonth * months);
-    if (r.size >= y.bestTo) r.stock *= Math.exp(-y.overripeLossPerMonth * months);
+    const lose = (kind: Note['kind'], rate: number) => { this.note(kind, -this.ropesWorth(r, r.ropes) * (1 - Math.exp(-rate * months)), this.place(r)); r.stock *= Math.exp(-rate * months); };
+    if (late) lose('lateSplit', y.lateLossPerMonth);
+    if (r.size >= y.bestTo) lose('overripe', y.overripeLossPerMonth);
     if (r.size >= y.depuratorFrom && this.closed[RAFTS[r.spot].zone]) r.stock *= Math.exp(-y.shutLossPerMonth * months);
     if (!r.warned && (late || r.size >= y.bestTo)) {
       r.warned = true;
@@ -889,7 +923,15 @@ export class Sim {
       t.scores.push(kept);
       total += kg;
       lost += full - kg;
-      if (r) this.stow(r, kg);
+      if (r) {
+        const price = Math.max(basePrice(r.size, 'depurator'), basePrice(r.size, 'cannery'));
+        // sólo lo que se escapa por soltar mal, no lo que no cabe
+        if (!perfect) this.note('spill', -full * (1 - kept) * price, this.place(r));
+        // cosechar pronto sin contrato ni marea que lo pida: lo que habría dado cada mes de cuerda esperando a su punto
+        if (r.size < C.cycle.depuratorFrom && !this.contract && !this.tide) this.note('early', Math.min(0, full * price - (r.size / C.cycle.bestFrom) * C.raft.ropeKg * r.stock * C.market.depuratorBest), this.place(r));
+        if (r.bought) r.bought.gave += kg * price;
+        this.stow(r, kg);
+      }
     }
     t.score = mean(t.scores);
     this.events.push({ type: 'rope', kg: total, lost, perfect, job: !r, ropes: before - t.left, run: t.run });

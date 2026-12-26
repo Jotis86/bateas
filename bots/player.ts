@@ -227,7 +227,7 @@ export interface Report {
   idle: number; ownIdle: number; gap: number; meanGap: number;
 }
 
-export function play(seed: number, strategy: Strategy, sloppy = 0.05, without: string[] = []): Report {
+export function play(seed: number, strategy: Strategy, sloppy = 0.05, without: string[] = [], onEnd?: (sim: Sim) => void): Report {
   const sim = new Sim(seed), bot = new Player(strategy, sloppy, without), dt = C.time.step;
   let idle = 0, ownIdle = 0, gap = 0, n = 0;
   const top = { idle: 0, ownIdle: 0, gap: 0 }, gaps: number[] = [];
@@ -248,6 +248,7 @@ export function play(seed: number, strategy: Strategy, sloppy = 0.05, without: s
     if (sim.task || sim.moored) { if (gap > 0.5) gaps.push(gap); gap = 0; } else gap += passed;
     top.gap = Math.max(top.gap, gap);
   }
+  onEnd?.(sim);
   const kg = sim.log.reduce((a, l) => a + l.kg, 0) || 1, age = sim.log.reduce((a, l) => a + l.size * l.kg, 0) / kg;
   const sizes = sim.log.map((l) => l.size), st = sim.stats;
   return {

@@ -317,7 +317,7 @@ describe('menú de puerto', () => {
   it('con riesgo, la opción marcada no es vender y se dice lo que se pierde', () => {
     const m = menu(true);
     expect(m.options[m.start!].label).toBe('Zarpar');
-    expect(m.alert).toMatch(/riesgo alto.*2,0 t, unos .*€/);
+    expect(m.alert).toMatch(/riesgo alto.*2,0\st, unos .*€/);
     const ok = menu(false);
     expect(ok.start).toBeUndefined();
     expect(ok.alert).toBeUndefined();

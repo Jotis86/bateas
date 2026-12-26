@@ -25,6 +25,26 @@ async function copy(text: string): Promise<boolean> {
   return ok;
 }
 
+/** Enlace y texto con los que se presume o se reta. */
+function message(sim: Sim, look: Look, fair: boolean): { link: string; text: string } {
+  const data = cardData(sim, look);
+  return {
+    link: fair ? retoLink(encodeReto({ seed: sim.seed, result: data.money, month: data.over ? CONFIG.time.months : data.month, look })) : location.origin + location.pathname,
+    text: data.over ? `${eur(data.money)} y rango de «${data.rank}» con mis bateas en la ría de Vigo.${fair ? ' ¿Lo mejoras con la misma campaña?' : ''}`
+      : `Voy por ${eur(data.money)} en el mes ${data.month + 1} con mis bateas en la ría de Vigo.${fair ? ' ¿Te atreves con la misma campaña?' : ''}`,
+  };
+}
+
+/** Retar sin más pasos: el menú del sistema en el móvil o el enlace copiado. */
+export async function dare(sim: Sim, look: Look, toast: (t: string, cls?: string) => void) {
+  const { link, text } = message(sim, look, true);
+  if (isTouch() && typeof navigator.share === 'function') {
+    try { return await navigator.share({ text, url: link }); } catch (e) { if ((e as Error).name === 'AbortError') return; }
+  }
+  const ok = await copy(`${text}\n${link}`);
+  toast(ok ? 'Reto copiado: pégaselo a quien se atreva' : 'No se ha podido copiar. Prueba en Compartir', ok ? 'good' : 'bad');
+}
+
 /** Panel de compartir: tarjeta en los dos formatos y un enlace que reta a jugar la misma campaña. */
 export function sharePanel(sim: Sim, look: Look, snap: Snap, fair: boolean, toast: (t: string, cls?: string) => void): HTMLElement {
   const box = document.createElement('div'), data = cardData(sim, look), pic = document.createElement('img'), tabs = document.createElement('div'), acts = document.createElement('div');
@@ -32,9 +52,7 @@ export function sharePanel(sim: Sim, look: Look, snap: Snap, fair: boolean, toas
   tabs.className = 'tabs';
   acts.className = 'acts';
   pic.alt = `Tarjeta: ${data.rank}, ${eur(data.money)}, a bordo del ${look.boat}`;
-  const link = fair ? retoLink(encodeReto({ seed: sim.seed, result: data.money, month: data.over ? CONFIG.time.months : data.month, look })) : location.origin + location.pathname;
-  const text = data.over ? `${eur(data.money)} y rango de «${data.rank}» con mis bateas en la ría de Vigo.${fair ? ' ¿Lo mejoras con la misma campaña?' : ''}`
-    : `Voy por ${eur(data.money)} en el mes ${data.month + 1} con mis bateas en la ría de Vigo.${fair ? ' ¿Te atreves con la misma campaña?' : ''}`;
+  const { link, text } = message(sim, look, fair);
   let shape: Shape = innerWidth < innerHeight ? 'tall' : 'wide', file: File | null = null, url = '';
   const made = new Map<Shape, Promise<File>>();
   const make = (s: Shape) => {

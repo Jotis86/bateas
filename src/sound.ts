@@ -3,7 +3,7 @@ import { read, write } from './store';
 // Todo el sonido se sintetiza aquí: ni un archivo que descargar ni licencia que atender.
 
 const KEY = 'bateas.sonido';
-export interface Mix { volume: number; muted: boolean }
+export interface Mix { /** Ventas, avisos, aciertos. */ effects: number; /** Motor, mar, viento y gaviotas. No hay música. */ ambient: number; muted: boolean }
 /** Lo que suena de fondo según la partida. */
 export interface Scene { playing: boolean; speed: number; storm: number; under: boolean; /** Izado, 0 a 1; null si no se iza. */ lift: number | null }
 
@@ -11,6 +11,7 @@ export class Sound {
   readonly mix: Mix;
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private bus!: { effects: GainNode; ambient: GainNode };
   private noise!: AudioBuffer;
   private engine!: { gain: GainNode; low: OscillatorNode; high: OscillatorNode; beat: OscillatorNode; filter: BiquadFilterNode };
   private sea!: { gain: GainNode; filter: BiquadFilterNode };
@@ -19,8 +20,9 @@ export class Sound {
   private gull = 4;
 
   constructor() {
-    const m = read<Partial<Mix>>(KEY, {});
-    this.mix = { volume: typeof m.volume === 'number' && m.volume >= 0 && m.volume <= 1 ? m.volume : 0.7, muted: m.muted === true };
+    const m = read<Partial<Mix> & { volume?: number }>(KEY, {});
+    const level = (v: unknown, other: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : other), old = level(m.volume, 0.7);
+    this.mix = { effects: level(m.effects, old), ambient: level(m.ambient, old), muted: m.muted === true };
     // los navegadores sólo dejan sonar tras un toque o una tecla
     const wake = () => this.start();
     for (const e of ['pointerup', 'touchend', 'click', 'keydown'] as const) addEventListener(e, wake, { passive: true });
@@ -35,9 +37,12 @@ export class Sound {
   set(mix: Partial<Mix>) {
     Object.assign(this.mix, mix);
     write(KEY, this.mix);
-    if (this.ctx) this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.03);
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(this.mix.muted ? 0 : 1, t, 0.03);
+    for (const k of ['effects', 'ambient'] as const) this.bus[k].gain.setTargetAtTime(this.mix[k] ** 1.6, t, 0.03);
   }
-  private get level() { return this.mix.muted ? 0 : this.mix.volume ** 1.6; }
+  get silent() { return this.mix.muted || (!this.mix.effects && !this.mix.ambient); }
 
   private start() {
     try {
@@ -52,8 +57,10 @@ export class Sound {
     squash.threshold.value = -14;
     squash.ratio.value = 6;
     this.master = c.createGain();
-    this.master.gain.value = this.level;
+    this.master.gain.value = this.mix.muted ? 0 : 1;
     this.master.connect(squash).connect(c.destination);
+    const bus = (v: number) => { const g = c.createGain(); g.gain.value = v ** 1.6; g.connect(this.master); return g; };
+    this.bus = { effects: bus(this.mix.effects), ambient: bus(this.mix.ambient) };
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -62,7 +69,7 @@ export class Sound {
     const gain = (v: number) => { const g = c.createGain(); g.gain.value = v; return g; };
     const filter = (type: BiquadFilterType, f: number, q = 0.7) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
     const hiss = () => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.start(0, Math.random() * 3); return s; };
-    const out = (g: GainNode) => { g.connect(this.master); return g; };
+    const out = (g: GainNode) => { g.connect(this.bus.ambient); return g; };
 
     // motor diésel: dos tonos graves cortados por el golpe de los cilindros
     const e = { gain: out(gain(0)), low: osc('sawtooth', 42), high: osc('square', 84), beat: osc('sine', 11), filter: filter('lowpass', 260) };
@@ -82,9 +89,10 @@ export class Sound {
     hiss().connect(wind.filter).connect(wind.gain);
     this.wind = wind;
     // cabrestante: zumbido y trinquete que se aceleran al subir la cuerda
-    const w = { gain: out(gain(0)), tone: osc('triangle', 120), click: osc('square', 14) }, teeth = gain(0.5), bite = gain(0.5);
+    const w = { gain: gain(0), tone: osc('triangle', 120), click: osc('square', 14) }, teeth = gain(0.5), bite = gain(0.5);
     w.click.connect(bite).connect(teeth.gain);
     w.tone.connect(teeth).connect(w.gain);
+    w.gain.connect(this.bus.effects);
     this.winch = w;
   }
 
@@ -116,7 +124,7 @@ export class Sound {
 
   // --- sonidos sueltos
 
-  private tone(type: OscillatorType, f: number, at: number, length: number, volume: number, to = f, attack = 0.005) {
+  private tone(type: OscillatorType, f: number, at: number, length: number, volume: number, to = f, attack = 0.005, bus: 'effects' | 'ambient' = 'effects') {
     const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
     o.type = type;
     o.frequency.setValueAtTime(f, t);
@@ -124,7 +132,7 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(volume, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(this.bus[bus]);
     o.start(t);
     o.stop(t + length + 0.05);
   }
@@ -137,14 +145,14 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(volume, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    s.connect(b).connect(g).connect(this.master);
+    s.connect(b).connect(g).connect(this.bus.effects);
     s.start(t, Math.random(), length + 0.1);
   }
   private cry() {
     const n = 2 + Math.floor(Math.random() * 3), f = 1150 + Math.random() * 350, v = 0.018 + Math.random() * 0.03;
     for (let i = 0; i < n; i++) {
-      this.tone('sawtooth', f * 1.25, i * 0.34, 0.27, v, f * 0.72, 0.05);
-      this.tone('sine', f * 1.27, i * 0.34, 0.27, v * 1.6, f * 0.74, 0.05);
+      this.tone('sawtooth', f * 1.25, i * 0.34, 0.27, v, f * 0.72, 0.05, 'ambient');
+      this.tone('sine', f * 1.27, i * 0.34, 0.27, v * 1.6, f * 0.74, 0.05, 'ambient');
     }
   }
 
@@ -168,30 +176,36 @@ export class Sound {
     if (what === 'end') [392, 523, 659, 784].forEach((f, i) => this.tone('triangle', f, i * 0.17, i === 3 ? 1.2 : 0.4, 0.15));
   }
 
-  /** Mando de volumen y silencio, para la portada y la pausa. */
+  /** Silencio y un volumen para cada cosa. */
   control(): HTMLElement {
-    const box = document.createElement('div'), b = document.createElement('button'), r = document.createElement('input');
+    const box = document.createElement('div'), b = document.createElement('button'), rows = document.createElement('div');
     box.className = 'volume';
     b.type = 'button';
-    Object.assign(r, { type: 'range', min: '0', max: '100', step: '5' });
-    r.setAttribute('aria-label', 'Volumen');
+    const list = ([['effects', 'Efectos'], ['ambient', 'Mar y motor']] as const).map(([k, name]) => {
+      const l = document.createElement('label'), t = document.createElement('span'), r = document.createElement('input');
+      t.textContent = name;
+      Object.assign(r, { type: 'range', min: '0', max: '100', step: '5' });
+      r.oninput = () => { this.set({ [k]: Number(r.value) / 100, muted: false }); show(); };
+      r.onchange = () => { if (k === 'effects') this.play('hit'); };
+      l.append(t, r);
+      rows.append(l);
+      return [k, r] as const;
+    });
     const show = () => {
-      const off = this.mix.muted || this.mix.volume === 0;
+      const off = this.silent;
       b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9.500h4l5-4v13l-5-4H4z"/><path d="${off ? 'M16.500 9.500l5 5M21.500 9.500l-5 5' : 'M16.500 9q2.500 3 0 6M19 6.500q4.500 5.500 0 11'}"/></svg>`;
       b.setAttribute('aria-label', off ? 'Activar el sonido' : 'Silenciar');
       b.setAttribute('aria-pressed', String(off));
-      r.value = String(this.mix.muted ? 0 : Math.round(this.mix.volume * 100));
+      for (const [k, r] of list) r.value = String(this.mix.muted ? 0 : Math.round(this.mix[k] * 100));
     };
     b.onclick = () => {
-      const off = this.mix.muted || this.mix.volume === 0;
-      this.set({ muted: !off, volume: this.mix.volume || 0.7 });
+      const off = this.silent, none = !this.mix.effects && !this.mix.ambient;
+      this.set({ muted: !off, ...(none ? { effects: 0.7, ambient: 0.7 } : {}) });
       show();
       if (off) this.play('hit');
     };
-    r.oninput = () => { this.set({ volume: Number(r.value) / 100, muted: false }); show(); };
-    r.onchange = () => this.play('hit');
     show();
-    box.append(b, r);
+    box.append(b, rows);
     return box;
   }
 }

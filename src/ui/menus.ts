@@ -23,7 +23,7 @@ export const zoneName = (spot: number) => ZONES[RAFTS[spot].zone].name;
 export const TASK: Record<TaskKind, string> = { sow: 'Sembrar', split: 'Desdoblar', harvest: 'Cosechar', sample: 'Tomar muestra', reinforce: 'Reforzar', collect: 'Sacar cría' };
 export const RISK: Record<Risk, string> = { low: 'riesgo bajo', medium: 'riesgo medio', high: 'riesgo alto' };
 export const VARIANT: Record<Variant, string> = { normal: '', rush: 'con prisa', heavy: 'muy cargadas', rough: 'mala mar' };
-export const percent = (v: number) => `${Math.round(v * 100)} %`;
+export const percent = (v: number) => `${Math.round(v * 100)}\u00a0%`;
 /** Lo que se pide, para quién y hasta cuándo. */
 export const contractText = (c: Contract, sim: Sim) => {
   const m = Math.max(1, Math.ceil((c.until - sim.time) / C.time.secondsPerMonth));

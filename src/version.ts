@@ -4,4 +4,4 @@
  */
 export const RULES = 2;
 /** Versión del formato de guardado. */
-export const SAVE_FORMAT = 2;
+export const SAVE_FORMAT = 3;

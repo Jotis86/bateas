@@ -12,13 +12,14 @@ import { objective } from './sim/guide';
 import { decodeReto, encodeReto, retoInHash, sameRules, who, type Reto } from './reto';
 import { Sim, type SimEvent } from './sim/sim';
 import { dropGame, loadGame, read, saveGame, write, type Loaded } from './store';
+import { calm, settingsPanel } from './settings';
 import { Sound } from './sound';
 import { boatForm } from './ui/boatform';
 import { eur } from './ui/format';
 import { Hud } from './ui/hud';
 import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
 import { CARDS, cardsWon, credits, discover, notebook } from './ui/notebook';
-import { sharePanel } from './ui/share';
+import { dare, sharePanel } from './ui/share';
 import { earn, hasFlag } from './logros';
 import { flagDef } from './flags';
 import { INTRO, SAY, type Line } from './ui/texts';
@@ -26,10 +27,6 @@ import { INTRO, SAY, type Line } from './ui/texts';
 const params = new URLSearchParams(location.search);
 /** Tecla T: sólo en desarrollo o con ?debug en la dirección. */
 const debug = import.meta.env.DEV || params.has('debug');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const setCalm = () => document.body.classList.toggle('calm', calm.matches);
-setCalm();
-calm.addEventListener('change', setCalm);
 const STEP = CONFIG.time.step, CAPTION = 5.5, SEEN_KEY = 'bateas.obdulia';
 
 /** Lo que Obdulia ya ha explicado: se recuerda entre partidas. */
@@ -169,11 +166,12 @@ function open(page: (() => Menu) | null) {
 }
 const pauseMenu = (): Menu => ({
   title: 'Pausa',
-  text: rival ? `Reto: ${who(rival.look)} ${rival.month < CONFIG.time.months ? 'iba por' : 'acabó con'} ${eur(rival.result)}.` : 'El mejillón también descansa.', extra: sound.control(),
+  text: rival ? `Reto: ${who(rival.look)} ${rival.month < CONFIG.time.months ? 'iba por' : 'acabó con'} ${eur(rival.result)}.` : 'El mejillón también descansa.',
   options: [
     { label: 'Seguir', detail: '', run: togglePause },
     { label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) },
     { label: 'Compartir', detail: 'Tu barco y cómo vas, con un reto', run: () => open(shareMenu) },
+    { label: 'Opciones', detail: 'Texto, sonido y movimiento', run: () => open(optionsMenu) },
     { label: 'Repetir las explicaciones', detail: 'Obdulia te lo vuelve a contar todo según vaya saliendo', run: () => { told.clear(); saveTold(); hud.toast('Obdulia coge aire'); } },
     { label: 'Guardar y salir a la portada', detail: 'Seguirás justo donde lo dejas', run: toCover },
   ],
@@ -184,13 +182,14 @@ const pauseMenu = (): Menu => ({
 
 function coverMenu(): Menu {
   const s = stored, ok = s.kind === 'ok' ? s.saved.sim : null, options = [];
-  if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» · Mes ${ok.month + 1} de ${CONFIG.time.months} · ${eur(ok.money - ok.debt)}`, run: resumeSaved });
+  if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» • Mes ${ok.month + 1} de ${CONFIG.time.months} • ${eur(ok.money - ok.debt)}`, run: resumeSaved });
   options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : toBoat()) });
   if (incoming) return retoMenu(!!ok);
   options.push({ label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) });
+  options.push({ label: 'Opciones', detail: 'Texto, sonido y movimiento', run: () => open(optionsMenu) });
   options.push({ label: 'Créditos', detail: 'De dónde sale cada cosa', run: () => open(creditsMenu) });
   return {
-    title: 'Bateas', cls: 'coverpage', esc: -1, extra: sound.control(),
+    title: 'Bateas', cls: 'coverpage', esc: -1,
     text: 'Tres bateas, un barco y dieciocho meses en la ría de Vigo.',
     alert: s.kind === 'broken' ? 'La campaña guardada está dañada y no se puede abrir. Toca empezar otra.' : s.kind === 'old' ? 'La campaña guardada es de otra versión del juego y ya no se puede seguir. Toca empezar otra.' : undefined,
     options,
@@ -247,6 +246,7 @@ const notebookMenu = (): Menu => ({
   text: 'Lo que vas aprendiendo, con lo real a un lado y lo que nos inventamos al otro. Se queda de una campaña a otra.',
   extra: notebook(), options: [back],
 });
+const optionsMenu = (): Menu => ({ title: 'Opciones', cls: cover ? 'coverpage' : '', text: '', extra: settingsPanel(sound.control()), options: [back] });
 const creditsMenu = (): Menu => ({ title: 'Créditos', cls: 'reading', text: '', extra: credits(), options: [back] });
 const eraseMenu = (): Menu => ({
   title: '¿Borrar la campaña?',
@@ -365,15 +365,15 @@ function drain() {
     const card = discover(e);
     if (!debugUsed) for (const id of earn(e, sim)) {
       wonNow.push(id);
-      hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good');
+      hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good', true);
       sound.play('flag');
     }
-    if (card) hud.toast(`Ficha nueva en el Caderno: ${card.title}`, 'good');
+    if (card) hud.toast(`Ficha nueva en el Caderno: ${card.title}`, 'good', true);
     if (e.type === 'over') {
       ended = true;
       lines = [];
       dropGame();
-      endMenu = hud.endMenu(sim, look, debugUsed, versus(sim.finalResult), () => open(shareMenu), toCover);
+      endMenu = hud.endMenu(sim, look, debugUsed, versus(sim.finalResult), wonNow, { share: () => open(shareMenu), dare: () => void dare(sim, look, (t, c) => hud.toast(t, c)), again: () => { toCover(); toBoat(); } });
       hud.hush();
       showMenu();
     }
