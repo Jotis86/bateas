@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { SITE } from './src/site';
 
-// Las redes piden la imagen de vista previa con la dirección entera. Vercel la da al compilar;
-// en otro sitio, pásala con SITIO=https://… npm run build
-const host = process.env.VERCEL_PROJECT_PRODUCTION_URL, site = process.env.SITIO ?? (host ? `https://${host}` : '');
+// Las redes piden la imagen de vista previa con la dirección entera. Manda la de src/site.ts;
+// si está vacía, vale la que da Vercel al compilar.
+const host = process.env.VERCEL_PROJECT_PRODUCTION_URL, site = SITE || (host ? `https://${host}` : '');
 
 // `npm run preview` sirve con las mismas cabeceras que Vercel, para probarlas en casa
 const vercel = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };

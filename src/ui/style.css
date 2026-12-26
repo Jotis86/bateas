@@ -93,7 +93,7 @@ h1,h2,p{margin:0}
 .lb.own{background:#ffe3d3;border:2px solid #d8662f}
 .lb.own.go{background:#b94f1e;border-color:#b94f1e;color:#fff}
 small{font-size:calc(13px*var(--z));color:#3c5960}
-.cover #hud>:not(#modal):not(#toast),.cover #labels{display:none!important}
+.cover #hud>:not(#modal):not(#toast):not(#saved),.cover #labels{display:none!important}
 #modal.coverpage{background:none;justify-items:start;padding:24px clamp(16px,6vw,90px)}
 #modal.coverpage>div{width:min(420px,100%)}
 #modal.coverpage h1{font-size:calc(64px*var(--z));letter-spacing:-.02em}
@@ -153,13 +153,19 @@ background:linear-gradient(90deg,#fff 40%,#fff0) 0/40px 100% local,linear-gradie
 #modal.reto h1{font-size:calc(44px*var(--z))}
 .share{display:flex;flex-direction:column;gap:10px}
 .share img{display:block;margin:0 auto;max-width:100%;border-radius:12px;background:var(--soft);min-height:120px}
-.share img.tall{height:min(46dvh,430px)}.share img.wide{width:min(100%,520px)}
+.share img.tall{height:min(33dvh,400px)}.share img.wide{width:min(100%,520px)}
 .tabs,.acts{display:flex;gap:6px;flex-wrap:wrap}
 .tabs button,.acts button{flex:1;min-height:46px;padding:4px 12px 0;border:0;border-radius:11px;background:var(--soft);font-weight:600}
 .tabs [aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--sea)}.acts .main{background:var(--open);color:#fff;font-weight:800}
 .share input{font:inherit;font-size:calc(16px*var(--z));height:42px;border:2px solid #b9d2d4;border-radius:10px;padding:3px 10px 0;color:#3c5960;width:100%;text-overflow:ellipsis;user-select:text;-webkit-user-select:text}
 .src{font-size:calc(13px*var(--z));color:#3c5960}
 a{color:#0a5f68}
+.nets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.nets a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:3px 6px 0;border-radius:11px;background:var(--ink);color:#fff;font-weight:800;text-decoration:none}
+.share .note{font-size:calc(14px*var(--z));font-weight:600;color:#3c5960}
+.feat{background:#fff0c9;border-radius:10px;padding:9px 12px 6px;font-weight:800}
+#toast p button{display:block;margin:6px auto 3px;min-height:40px;padding:3px 18px 0;border:0;border-radius:20px;background:#fff;color:var(--ink);font-weight:800;pointer-events:auto}
+#saved{position:absolute;left:16px;bottom:58px;z-index:5;opacity:0;background:#fff;color:#0c5a3e;border-radius:14px;padding:4px 10px 1px;font-size:calc(13px*var(--z));font-weight:600;white-space:nowrap;box-shadow:0 1px 5px #0b2b3340}
 .credits p{padding:3px 0}
 
 /* --- pantalla táctil --- */
@@ -255,6 +261,29 @@ a{color:#0a5f68}
 #modal.boatpage .opts{grid-template-columns:repeat(4,auto);position:static;margin:0;padding:2px 0 0;gap:5px}
 .touch .boatpage .opts button{min-height:42px;padding:5px 8px 3px;justify-content:center;font-size:calc(14px*var(--z))}
 }
+
+/* la que se espera que elijas, en dorado: también con el dedo y aunque marques otra */
+#modal .opts button.main:not(:disabled){background:var(--gold);color:var(--ink)}#modal .opts .main small,#modal .opts .main kbd{color:var(--ink)}#modal .opts .main.sel{border-color:var(--ink)}
+.coverpage .opts .main{min-height:66px}.coverpage .opts .main b{font-size:calc(20px*var(--z))}
+
+/* con ratón, la pausa a la vista bajo el mapa */
+.touch #bpause span{display:none}
+body:not(.touch) #tools{display:block;position:absolute;right:16px;top:calc(186px + 62px*var(--z));pointer-events:auto}
+body:not(.touch) #bhold{display:none}
+body:not(.touch) #bpause{display:flex;align-items:center;gap:6px;width:auto;height:42px;padding:0 16px 0 11px;border-radius:21px;font-weight:800;line-height:1}
+body:not(.touch) #bpause svg{width:20px;height:20px}#bpause span{padding-top:3px}
+@media(max-width:760px),(max-height:520px){#saved{left:auto;bottom:auto;right:var(--r);top:calc(var(--t) + 6px + 96px*var(--z));padding:2px 9px 0}.under #saved{top:var(--t)}}
+@media(max-width:760px) and (orientation:portrait){
+body:not(.touch) #tools{right:var(--r);top:calc(var(--t) + 60px + 176px*var(--z))}
+#modal.endpage .opts{position:sticky;bottom:-17px;background:var(--paper);padding:8px 0 16px;margin-bottom:-16px}
+}
+@media(max-height:520px) and (orientation:landscape){body:not(.touch) #tools{right:calc(var(--r) + 176px);top:var(--t)}#saved{top:calc(var(--t) + 108px)}
+/* tumbado: la tarjeta a un lado y los botones al otro, sin deslizar */
+.share{display:grid;grid-template-columns:1fr 1.15fr;grid-template-rows:auto auto auto 1fr;gap:8px 14px}.share>*{grid-column:2}.share .tabs{grid-column:1;grid-row:1}.share img{grid-column:1;grid-row:2/5;min-height:0}.share img.tall{height:min(50dvh,220px)}
+.share .nets{grid-row:1}.share .acts{grid-row:2}.share .note{grid-row:3;font-size:calc(13px*var(--z));line-height:1.25}.share input{grid-row:4;height:36px}
+#modal.endpage.endpage .opts{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:760px),(max-height:520px){.cover #saved{top:var(--t)}}
 
 /* portátil bajito: el formulario del barco, entero */
 @media(min-width:761px) and (min-height:521px) and (max-height:860px){.strip{grid-template-rows:repeat(2,38px)}.boatform{gap:8px 14px}.swatches button{height:32px}.boatform input,.boatform select{height:40px}#modal.boatpage>div{padding:18px 24px 14px;gap:10px}}

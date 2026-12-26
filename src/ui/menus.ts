@@ -5,7 +5,7 @@ import { eur, eurKg, months, plain, tons } from './format';
 
 // Contenido de los menús de amarre y de puerto. Sin DOM: sólo texto y acciones.
 
-export interface Option { label: string; detail: string; run?: () => void; /** Cierra el menú al elegirla. */ closes?: boolean }
+export interface Option { label: string; detail: string; run?: () => void; /** Cierra el menú al elegirla. */ closes?: boolean; /** La que se espera que elijas: va en dorado. */ main?: boolean }
 export interface Menu {
   title: string; text: string; options: Option[];
   /** Letra pequeña al pie. */
@@ -106,7 +106,7 @@ export function holdMenu(sim: Sim, close: () => void): Menu {
   };
 }
 
-export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => void): Menu {
+export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => void, share?: () => void): Menu {
   const options: Option[] = [], cargo = sim.cargoKg, title = `Puerto de ${PORTS[port].name}`;
   const back = { label: 'Volver', detail: '', run: () => go('main') };
   if (page === 'crew') {
@@ -148,6 +148,7 @@ export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => vo
   if (sim.unlocked('upgrades')) options.push({ label: 'Mejoras', detail: 'Motor, bodega, grúa y bateas', run: () => go('upgrades') });
   if (sim.unlocked('crew')) options.push({ label: 'Marinero', detail: sim.crew ? `A bordo, y se esmera al ${TASK[sim.crew].toLowerCase()}` : `Acorta todas tus tareas: ${eur(C.upgrades.crew.cost)}`, run: () => go('crew') });
   options.push({ label: 'Dormir hasta el mes que viene', detail: 'El mejillón crece. Si hay aviso, te despiertan', closes: true, run: () => { sim.skipMonth(); sim.castOff(); } });
+  if (share) options.push({ label: 'Compartir', detail: 'Tu barco y cómo vas, con un reto', run: share });
   options.push({ label: 'Zarpar', detail: '', closes: true, run: () => sim.castOff() });
   let text = `Tienes ${eur(sim.money)}${sim.debt ? ` y debes ${eur(sim.debt)}` : ''}. Aquí el reloj no corre.`;
   const risk = sim.rejectRisk(), level = sim.riskLevel(risk);

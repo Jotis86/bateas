@@ -16,6 +16,7 @@ const hey = (name: string) => (name ? `, ${name}` : '');
 export const SAY = {
   start: (zone: string, name: string) => `Tres bateas te dejo${hey(name)}, y las tres son tu problema. Sigue la flecha hasta ${zone} y pulsa Espacio para amarrar.`,
   harvest: () => 'Mantén Espacio para izar y suelta en lo verde.',
+  saved: () => 'Al amarrar, la partida se guarda sola. Cuando quieras irte, abre la pausa y dale a «Guardar y salir», que aquí no se mueve nada.',
   port: () => 'La depuradora paga más, pero lo quiere crecido. La conservera paga menos y no es tan señorita.',
   sow: () => 'A atar la cría, con una red que se deshace sola en el agua. Pulsa Espacio cuando cada nudo pase por la marca.',
   collect: () => 'Cría gratis, que se ha pegado sola. Pulsa Espacio cuando cada una pase por la marca.',

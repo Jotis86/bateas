@@ -209,10 +209,14 @@ export class View {
     this.camera.position.set(x + Math.cos(this.spin) * r, tall ? 0.3 : 0.2, z + Math.sin(this.spin) * r);
     this.camera.setViewOffset(w, h, tall ? 0 : -w * 0.17, tall ? h * 0.3 : 0, w, h);
     this.camera.lookAt(x, 0.05, z);
+    // los banderines de tus bateas quedan a un palmo de esta cámara: taparían el barco
+    this.showPoles(false);
     this.renderer.render(this.scene, this.camera);
+    this.showPoles(true);
     this.camera.clearViewOffset();
     this.wake.mesh.visible = true;
   }
+  private showPoles(on: boolean) { for (const f of this.poles.values()) f.mesh.visible = on; }
   /** Polígonos abiertos: ni portada ni tarjeta enseñan los cierres de la partida. */
   private calmWater() {
     for (const f of this.fills) { f.fill.material = this.openFill; f.edge.material = this.openEdge; }
@@ -241,7 +245,9 @@ export class View {
     cam.lookAt(x, 0.06, z);
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
+    this.showPoles(false);
     this.renderer.render(this.scene, cam);
+    this.showPoles(true);
     out.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
     this.renderer.setPixelRatio(ratio);
     this.size();

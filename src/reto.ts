@@ -1,4 +1,5 @@
 import { cleanLook, type Look } from './look';
+import { address } from './site';
 import { RULES } from './version';
 
 // Reto: todo lo que hace falta para jugar la misma campaña cabe en el enlace. Sin servidor, así que
@@ -33,7 +34,7 @@ export function decodeReto(code: string): Reto | null {
   } catch { return null; }
 }
 
-export const retoLink = (code: string) => `${location.origin}${location.pathname}#reto=${code}`;
+export const retoLink = (code: string) => `${address()}#reto=${code}`;
 /** Código del reto en la dirección; '' si trae uno vacío y null si no hay. */
 export const retoInHash = (hash: string) => (/^#reto=/.test(hash) ? hash.slice(6) : null);
 export const who = (l: Look) => l.skipper || `«${l.boat}»`;

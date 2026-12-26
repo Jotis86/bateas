@@ -17,7 +17,7 @@ import { Sound } from './sound';
 import { boatForm } from './ui/boatform';
 import { eur } from './ui/format';
 import { Hud } from './ui/hud';
-import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
+import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Option, type Page } from './ui/menus';
 import { CARDS, cardsWon, credits, discover, notebook } from './ui/notebook';
 import { dare, sharePanel } from './ui/share';
 import { earn, hasFlag } from './logros';
@@ -148,7 +148,7 @@ function showMenu(keep = false) {
   else if (ended) menu = endMenu;
   else if (paused) menu = pauseMenu();
   else if (holdOpen) menu = holdMenu(sim, () => { holdOpen = false; });
-  else if (at && !sim.task) menu = at.kind === 'port' ? portMenu(sim, at.index, page, (p) => { page = p; keep0 = false; }) : at.kind === 'raft' ? raftMenu(sim, sim.rafts[at.index]) : jobMenu(sim, at.id);
+  else if (at && !sim.task) menu = at.kind === 'port' ? portMenu(sim, at.index, page, (p) => { page = p; keep0 = false; }, () => open(() => shareMenu())) : at.kind === 'raft' ? raftMenu(sim, sim.rafts[at.index]) : jobMenu(sim, at.id);
   if (!menu) return hud.closeMenu();
   keep0 = true;
   hud.openMenu(menu, (closes) => {
@@ -156,7 +156,8 @@ function showMenu(keep = false) {
     else if (!lines.length) showMenu(keep0);
     sim.ignoreHeld();
     drain();
-    autosave();
+    // mirando la pausa u otra página no cambia nada que guardar
+    if (!paused && !over) autosave();
   }, keep);
 }
 /** Abre una página encima, o la cierra con null. */
@@ -169,11 +170,11 @@ const pauseMenu = (): Menu => ({
   text: rival ? `Reto: ${who(rival.look)} ${rival.month < CONFIG.time.months ? 'iba por' : 'acabó con'} ${eur(rival.result)}.` : 'El mejillón también descansa.',
   options: [
     { label: 'Seguir', detail: '', run: togglePause },
+    { label: 'Guardar y salir', detail: 'A la portada. Seguirás justo donde lo dejas', run: toCover },
+    { label: 'Compartir', detail: 'Tu barco y cómo vas, con un reto', run: () => open(() => shareMenu()) },
     { label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) },
-    { label: 'Compartir', detail: 'Tu barco y cómo vas, con un reto', run: () => open(shareMenu) },
     { label: 'Opciones', detail: 'Texto, sonido y movimiento', run: () => open(optionsMenu) },
     { label: 'Repetir las explicaciones', detail: 'Obdulia te lo vuelve a contar todo según vaya saliendo', run: () => { told.clear(); saveTold(); hud.toast('Obdulia coge aire'); } },
-    { label: 'Guardar y salir a la portada', detail: 'Seguirás justo donde lo dejas', run: toCover },
   ],
   esc: 0,
 });
@@ -181,8 +182,8 @@ const pauseMenu = (): Menu => ({
 // --- portada y guardado
 
 function coverMenu(): Menu {
-  const s = stored, ok = s.kind === 'ok' ? s.saved.sim : null, options = [];
-  if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» • Mes ${ok.month + 1} de ${CONFIG.time.months} • ${eur(ok.money - ok.debt)}`, run: resumeSaved });
+  const s = stored, ok = s.kind === 'ok' ? s.saved.sim : null, options: Option[] = [];
+  if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» • Mes ${ok.month + 1} de ${CONFIG.time.months} • ${eur(ok.money - ok.debt)}`, run: resumeSaved, main: true });
   options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : toBoat()) });
   if (incoming) return retoMenu(!!ok);
   options.push({ label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) });
@@ -234,11 +235,19 @@ function versus(result: number): string {
   return d > 0 ? `Reto ganado: le sacas ${eur(d)} a ${n}. Que se note lo justo.` : d < 0 ? `Reto perdido: ${n} te saca ${eur(-d)}. El mar es muy suyo.` : `Empate exacto con ${n}. Eso no pasa ni en las novelas.`;
 }
 /** A mitad o al final. Con el tiempo acelerado no hay reto: no sería justo. */
-const shareMenu = (): Menu => ({
+const shareMenu = (flag?: string): Menu => ({
   title: 'Compartir', cls: 'reading', text: debugUsed ? 'Con el tiempo acelerado se comparte la tarjeta, pero no el reto.' : '',
-  extra: sharePanel(sim, look, (l, w, h, s) => view.photo(sim, l, w, h, s === 'tall'), !debugUsed, (t, c) => hud.toast(t, c)),
+  extra: sharePanel(sim, look, (l, w, h, s) => view.photo(sim, l, w, h, s === 'tall'), !debugUsed, (t, c) => hud.toast(t, c), flag),
   options: [back],
 });
+/** Desde el aviso de una bandera, en plena faena: el juego espera mientras tanto. */
+function offerFlag(id: string): boolean {
+  if (waiting()) return false;
+  keys.release();
+  open(() => shareMenu(id));
+  showMenu();
+  return true;
+}
 
 const back = { label: 'Volver', detail: '', run: () => open(null) };
 const notebookMenu = (): Menu => ({
@@ -275,7 +284,8 @@ const boatMenu = (): Menu => ({
 
 function autosave() {
   if (cover || ended || intro !== null) return;
-  if (!saveGame(sim, { debugUsed, lines, reto: rival ? encodeReto(rival) : null, flags: wonNow }) && !warnedSave) {
+  if (saveGame(sim, { debugUsed, lines, reto: rival ? encodeReto(rival) : null, flags: wonNow })) return hud.saved();
+  if (!warnedSave) {
     warnedSave = true;
     hud.toast('Este navegador no deja guardar la campaña', 'bad');
   }
@@ -331,7 +341,7 @@ let endMenu: Menu;
 
 function togglePause() {
   paused = !paused;
-  if (paused) showMenu();
+  if (paused) { autosave(); showMenu(); }
   else {
     hud.closeMenu();
     resume();
@@ -365,7 +375,7 @@ function drain() {
     const card = discover(e);
     if (!debugUsed) for (const id of earn(e, sim)) {
       wonNow.push(id);
-      hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good', true);
+      hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good', true, () => offerFlag(id));
       sound.play('flag');
     }
     if (card) hud.toast(`Ficha nueva en el Caderno: ${card.title}`, 'good', true);
@@ -373,7 +383,7 @@ function drain() {
       ended = true;
       lines = [];
       dropGame();
-      endMenu = hud.endMenu(sim, look, debugUsed, versus(sim.finalResult), wonNow, { share: () => open(shareMenu), dare: () => void dare(sim, look, (t, c) => hud.toast(t, c)), again: () => { toCover(); toBoat(); } });
+      endMenu = hud.endMenu(sim, look, debugUsed, versus(sim.finalResult), wonNow, { share: () => open(() => shareMenu()), dare: () => void dare(sim, look, (t, c) => hud.toast(t, c)), again: () => { toCover(); toBoat(); } });
       hud.hush();
       showMenu();
     }
@@ -406,6 +416,7 @@ function explain(e: SimEvent) {
       const first = (['split', 'harvest', 'sow', 'collect'] as const).find((q) => k.includes(q));
       if (first) tell(first);
     }
+    tell('saved');
     if (!lines.length) showMenu();
   }
   if (e.type === 'credit') tell('credit');

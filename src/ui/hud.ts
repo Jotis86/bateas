@@ -9,7 +9,7 @@ import { eur, months, plain, tons } from './format';
 import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
 import { read, write } from '../store';
 import { forTouch } from './texts';
-import { summary } from './summary';
+import { feat, summary } from './summary';
 import { Minimap } from './minimap';
 import { OBDULIA } from './obdulia';
 
@@ -51,13 +51,14 @@ export class Hud {
       <div id="veil"></div>
       <div id="depth"></div>
       <div id="toast" aria-live="polite"></div>
+      <div id="saved" aria-hidden="true">✓ Partida guardada</div>
       <div id="verdict" aria-live="polite"></div>
       <div class="box" id="task" hidden><div id="taskhead"><b id="taskname"></b><span id="tasktip"></span></div><div id="track"></div></div>
       <div class="box" id="prompt" hidden></div>
       <div class="box" id="debug"></div>
       <div id="stickzone"><div id="stick"><i></i></div></div>
       <button id="act" type="button"></button>
-      <div id="tools"><button id="bpause" type="button" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button id="bhold" type="button" aria-label="Bodega"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg></button></div>
+      <div id="tools"><button id="bpause" type="button" aria-label="Pausa: guardar, compartir y opciones"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span>Pausa</span></button><button id="bhold" type="button" aria-label="Bodega"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg></button></div>
       <button id="leave" type="button" hidden>Dejarlo</button>
       <div id="modal" hidden></div>
       <div id="stamp" aria-live="polite"></div>
@@ -247,7 +248,7 @@ export class Hud {
       const sx = ((this.v.x + 1) / 2) * innerWidth, sy = ((1 - this.v.y) / 2) * innerHeight;
       const show = Math.hypot(x - pose.x, z - pose.z) < far && this.v.z < 1 && sx > -60 && sx < innerWidth + 60 && sy > -20 && sy < innerHeight + 20
         // nada a medio tapar por los paneles
-        && (innerWidth <= 760 || innerHeight <= 520 || !((sx < 310 && sy < 330) || (sx > innerWidth - 400 && sy < 235)));
+        && (innerWidth <= 760 || innerHeight <= 520 || !((sx < 310 && sy < 330) || (sx > innerWidth - 400 && sy < 300)));
       el.style.visibility = show ? 'visible' : 'hidden';
       if (show) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%)`;
     };
@@ -273,32 +274,55 @@ export class Hud {
   }
 
   /** Avisos de arriba: de uno en uno en pantalla pequeña y de dos en dos en grande; el resto espera turno. */
-  toast(text: string, cls = '', idle = false) {
-    if (idle) { if (!this.idle.includes(text)) this.idle.push(text); return this.nextToast(); }
+  toast(text: string, cls = '', idle = false, share?: () => boolean) {
+    if (idle) { if (!this.idle.some(([t]) => t === text)) this.idle.push([text, share]); return this.nextToast(); }
     if (this.queue.some(([t]) => t === text)) return;
     this.queue.push([text, cls]);
     // si se acumulan, lo bueno puede esperar sentado
     if (this.queue.length > 4) this.queue.splice(Math.max(0, this.queue.findIndex(([, c]) => c !== 'bad')), 1);
     this.nextToast();
   }
-  private queue: [string, string][] = [];
+  private queue: [string, string, (() => boolean)?][] = [];
+  /** «Partida guardada», pequeño y en una esquina. Si aún se ve el anterior, no se repite. */
+  saved() {
+    const el = this.$.saved;
+    if (el.getAnimations().length) return;
+    el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 1500);
+  }
   /** Noticias sin prisa: salen cuando no hay menú ni tarea que tapar. */
-  private idle: string[] = [];
+  private idle: [string, (() => boolean)?][] = [];
   private nextToast() {
     const room = innerWidth <= 760 || innerHeight <= 520 ? 1 : 2;
-    if (!this.queue.length && this.idle.length && this.$.modal.hidden && this.$.task.hidden) this.queue.push([this.idle.shift()!, 'good idle']);
+    if (!this.queue.length && this.idle.length && !this.$.toast.children.length && this.$.modal.hidden && this.$.task.hidden) { const [text, share] = this.idle.shift()!; this.queue.push([text, 'good idle', share]); }
     // primero el sello, luego los detalles
     while (this.queue.length && !this.stamps.length && this.$.toast.children.length < room) {
-      const [text, cls] = this.queue.shift()!, p = document.createElement('p');
+      const [text, cls, share] = this.queue.shift()!, p = document.createElement('p');
       p.textContent = text;
       p.className = cls;
       this.$.toast.append(p);
       if (!isCalm()) p.animate([{ opacity: 0, translate: '0 -12px' }, { opacity: 1, translate: '0' }], { duration: 180, easing: 'ease-out' });
-      setTimeout(() => { p.remove(); this.nextToast(); }, this.queue.length ? 1700 : 2600);
+      if (share) {
+        // se ofrece una vez y se va sola: no para el juego
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = 'Compartir';
+        b.onclick = () => { if (share()) p.remove(); };
+        p.append(b);
+        this.offers.set(p, [text, share, performance.now()]);
+      }
+      setTimeout(() => { p.remove(); this.nextToast(); }, share ? 7000 : this.queue.length ? 1700 : 2600);
     }
   }
+  /** En las páginas de leer y compartir, los avisos de la partida esperan fuera. */
+  private quiet(on: boolean) {
+    if (on === !!this.parked) return;
+    if (on) { this.parked = this.queue; this.queue = []; this.$.toast.replaceChildren(); }
+    else { this.queue.unshift(...this.parked!); this.parked = null; this.nextToast(); }
+  }
+  private parked: [string, string, (() => boolean)?][] | null = null;
+  private offers = new WeakMap<Element, [string, () => boolean, number]>();
   /** Partida nueva: nada de la anterior. */
-  clear() { this.queue = []; this.idle = []; this.stamps = this.stamps.slice(0, 1); this.$.toast.replaceChildren(); this.$.stamp.getAnimations().forEach((a) => a.finish()); }
+  clear() { this.queue = []; this.parked = null; this.idle = []; this.stamps = this.stamps.slice(0, 1); this.$.toast.replaceChildren(); this.$.stamp.getAnimations().forEach((a) => a.finish()); }
 
   handle(e: SimEvent, sim: Sim) {
     const mine = (zone: number) => sim.rafts.some((r) => RAFTS[r.spot].zone === zone);
@@ -345,8 +369,14 @@ export class Hud {
 
   openMenu(menu: Menu, onPick: (closes: boolean) => void, keep = false) {
     this.menu = menu;
-    this.$.toast.querySelectorAll('.idle').forEach((p) => p.remove());
+    this.$.toast.querySelectorAll('.idle').forEach((p) => {
+      p.remove();
+      // un menú la ha tapado antes de poder leerla: vuelve luego
+      const o = this.offers.get(p);
+      if (o && performance.now() - o[2] < 2500) this.idle.unshift([o[0], o[1]]);
+    });
     this.onPick = onPick;
+    this.quiet(/reading/.test(menu.cls ?? ''));
     if (!keep) this.selected = menu.start ?? Math.max(0, menu.options.findIndex((o) => o.run));
     this.selected = Math.min(this.selected, menu.options.length - 1);
     if (!menu.options[this.selected].run) this.move(1);
@@ -363,6 +393,7 @@ export class Hud {
     menu.options.forEach((o, i) => {
       const b = document.createElement('button');
       b.disabled = !o.run;
+      if (o.main) b.className = 'main';
       b.innerHTML = '<kbd></kbd><span><b></b><small></small></span>';
       b.querySelector('kbd')!.textContent = String(i + 1);
       b.querySelector('b')!.textContent = o.label;
@@ -392,6 +423,7 @@ export class Hud {
   }
   closeMenu() {
     this.menu = null;
+    this.quiet(false);
     this.$.modal.hidden = true;
   }
 
@@ -430,7 +462,7 @@ export class Hud {
       options: [
         { label: 'Otra campaña', detail: '', run: go.again },
         { label: 'Retar', detail: debugUsed ? 'Con el tiempo acelerado no hay reto' : 'Que alguien juegue esta misma', run: debugUsed ? undefined : go.dare },
-        { label: 'Compartir', detail: 'La tarjeta con tu barco', run: go.share },
+        { label: 'Compartir', detail: 'La tarjeta con tu barco', run: go.share, main: !!feat({ result, old, record, flags }) },
       ],
     };
   }

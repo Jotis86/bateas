@@ -1,7 +1,7 @@
 import { CONFIG as C } from '../config';
 import { flagCanvas, flagDef } from '../flags';
 import type { Look } from '../look';
-import type { Note, Sim } from '../sim/sim';
+import { rankFor, type Note, type Sim } from '../sim/sim';
 import { eur, tons } from './format';
 
 // Resumen del final: cuánto, qué salió bien, qué salió mal y qué te llevas.
@@ -24,6 +24,14 @@ const TELL: Record<Note['kind'], (n: Note) => string> = {
 export const tellNote = (n: Note) => `${TELL[n.kind](n)} (mes ${n.month + 1})`;
 
 export interface Ending { sim: Sim; look: Look; result: number; old: number; record: boolean; rival: string; flags: string[]; debugUsed: boolean }
+
+/** Lo que merece enseñarse de esta campaña; vacío si no hay nada nuevo. */
+export function feat({ result, old, record, flags }: Pick<Ending, 'result' | 'old' | 'record' | 'flags'>): string {
+  const list = [record && 'récord', record && rankFor(result) !== rankFor(old) && `rango de «${rankFor(result)}»`, flags.length && (flags.length === 1 ? 'una bandera' : `${flags.length} banderas`)].filter(Boolean) as string[];
+  if (!list.length) return '';
+  const all = list.length > 1 ? `${list.slice(0, -1).join(', ')} y ${list[list.length - 1]}` : list[0];
+  return `${all[0].toUpperCase()}${all.slice(1)}. ¿Lo compartes?`;
+}
 
 export function summary({ sim, look, result, old, record, rival, flags, debugUsed }: Ending): HTMLElement {
   const box = document.createElement('div'), st = sim.stats;
@@ -60,5 +68,7 @@ export function summary({ sim, look, result, old, record, rival, flags, debugUse
     sim.cargoKg > 1 ? `Se quedaron ${tons(sim.cargoKg)} a bordo sin vender.` : '',
   ]) if (t) add('p', '', t, more);
   box.append(more);
+  const show = feat({ result, old, record, flags });
+  if (show) add('p', 'feat', show);
   return box;
 }

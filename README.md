@@ -33,7 +33,8 @@ Siembra, desdobla, cosecha y vende. Obdulia te lo va contando, y siempre hay un 
 
 - El reloj se para en puerto, al amarrar y mientras habla Obdulia.
 - Hay 41 banderas para el barco: las de las comunidades, Ceuta y Melilla, y veinte frikis. Diez se ganan jugando.
-- La campaña se guarda sola en el navegador donde juegas. Si sales a media tarea, vuelves a justo antes de empezarla.
+- La campaña se guarda sola en el navegador donde juegas, con un aviso pequeño cada vez. Para irte, «Guardar y salir» en la pausa; para volver, «Continuar» en la portada. Si sales a media tarea, vuelves a justo antes de empezarla.
+- **Compartir** está en la pausa, en puerto y en el resumen final: X, WhatsApp, LinkedIn, descargar la imagen o copiar el enlace. El juego nunca publica nada: abre la red con el texto puesto y decides tú.
 - **Reto:** desde Compartir sale un enlace para jugar la misma campaña, con los mismos precios, mareas, temporales y encargos de vecinas, navegues por donde navegues. No hay servidor, así que nadie certifica el resultado: es entre amigos.
 
 ## Arrancarlo
@@ -64,7 +65,7 @@ Con `?seed=7` en la dirección se juega siempre la misma campaña. En desarrollo
 
 ## Publicarlo en Vercel
 
-Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y las cabeceras de seguridad. No necesita variables: la imagen de vista previa usa el dominio de producción que da Vercel al compilar. En otro alojamiento, `SITIO=https://tu-dominio npm run build`.
+Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y las cabeceras de seguridad. La dirección pública se pone en un solo sitio, `SITE` en `src/site.ts`: la usan los retos, los botones de compartir y la imagen de vista previa. Vacía, los enlaces llevan la dirección en la que esté abierto el juego.
 
 ## Por dentro
 
