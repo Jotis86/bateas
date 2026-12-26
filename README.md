@@ -54,14 +54,10 @@ Por wifi la página va sin https, así que el menú de compartir del teléfono n
 | :-- | :-- |
 | `npm test` | Pruebas de reglas, guardado, retos y Caderno |
 | `npm run build` | Comprueba tipos y compila en `dist` |
-| `npm run preview` | Sirve `dist` con las mismas cabeceras que Vercel |
+| `npm run preview` | Sirve `dist` para probar la versión compilada |
 | `npm run bots` | Compara cinco estrategias en 200 partidas |
 
 Con `?seed=7` en la dirección se juega siempre la misma campaña. En desarrollo, o con `?debug`, la T acelera el tiempo; así no hay récord ni reto.
-
-## Publicarlo en Vercel
-
-Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y las cabeceras de seguridad. La dirección pública se pone en un solo sitio, `SITE` en `src/site.ts`: la usan los retos, los botones de compartir y la imagen de vista previa. Vacía, los enlaces llevan la dirección en la que esté abierto el juego.
 
 ## Por dentro
 
