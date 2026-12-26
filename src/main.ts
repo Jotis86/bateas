@@ -181,7 +181,7 @@ function explain(e: SimEvent) {
     else if (e.spot.kind === 'job') tell('job');
     else {
       const k = sim.tasksFor(sim.rafts[e.spot.index]);
-      const first = (['split', 'harvest', 'sow'] as const).find((q) => k.includes(q));
+      const first = (['split', 'harvest', 'sow', 'collect'] as const).find((q) => k.includes(q));
       if (first) tell(first);
     }
     if (!lines.length) showMenu();

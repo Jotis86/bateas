@@ -164,7 +164,7 @@ export class Hud {
     };
     for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.38, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${zoneName(r.spot)}: ${sim.closed[RAFTS[r.spot].zone] ? '✕ cerrado, ' : ''}${raftState(r)}`, 9);
     for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', [TASK[j.task], eur(j.pay), VARIANT[j.variant], `${Math.max(0, Math.ceil(j.expires - sim.time))} s`].filter(Boolean).join(' · '), 6);
-    PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}`, 7));
+    PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}${sim.glut(i) > 0.03 ? ` · depuradora saturada −${percent(sim.glut(i))}` : ''}`, 7));
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
   }
 
@@ -236,7 +236,7 @@ export class Hud {
   openMenu(menu: Menu, onPick: (closes: boolean) => void, keep = false) {
     this.menu = menu;
     this.onPick = onPick;
-    if (!keep) this.selected = Math.max(0, menu.options.findIndex((o) => o.run));
+    if (!keep) this.selected = menu.start ?? Math.max(0, menu.options.findIndex((o) => o.run));
     this.selected = Math.min(this.selected, menu.options.length - 1);
     if (!menu.options[this.selected].run) this.move(1);
     const m = this.$.modal;
@@ -257,7 +257,14 @@ export class Hud {
       b.onclick = () => this.pick(i);
       list.append(b);
     });
-    box.append(h, p, list);
+    box.append(h, p);
+    if (menu.alert) {
+      const a = document.createElement('p');
+      a.className = 'alert';
+      a.textContent = menu.alert;
+      box.append(a);
+    }
+    box.append(list);
     m.append(box);
     this.mark();
   }

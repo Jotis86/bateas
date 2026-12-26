@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG as C } from '../src/config';
 import { front } from '../src/sim/events';
 import { PORTS, RAFTS, ZONES } from '../src/sim/places';
+import { portMenu } from '../src/ui/menus';
 import { DURATION, Sim } from '../src/sim/sim';
 import { MONTH, doTask, later, moorAt, moorRaft, run } from './helpers';
 
@@ -277,5 +278,47 @@ describe('vecinas y ayudas', () => {
     const sim = new Sim(4);
     run(sim, DURATION + 1);
     expect(sim.over).toBe(true);
+  });
+});
+
+describe('primeros meses', () => {
+  it('la cría del colector abarata la siembra; dos tandas por batea, separadas', () => {
+    const sim = new Sim(1);
+    for (const i of [1, 2]) {
+      moorRaft(sim, i);
+      expect(sim.startTask('collect')).toBe(true);
+      doTask(sim);
+      expect(sim.tasksFor(sim.rafts[i])).not.toContain('collect');
+    }
+    expect(sim.seedPrice).toBeLessThan(C.raft.seedCost * 0.1);
+    later(sim, 1);
+    const money = sim.money;
+    moorRaft(sim, 1);
+    sim.startTask('sow');
+    expect(money - sim.money).toBeLessThan(C.raft.seedCost * 0.1);
+    expect(sim.seedPrice).toBeGreaterThan(C.raft.seedCost * 0.9);
+    doTask(sim);
+    later(sim, 2);
+    expect(sim.tasksFor(sim.rafts[1])).toContain('collect');
+    later(sim, C.unlock.upgrades);
+    expect(sim.tasksFor(sim.rafts[1])).not.toContain('collect');
+  });
+});
+
+describe('menú de puerto', () => {
+  const menu = (toxic: boolean) => {
+    const { sim, zone, c } = beforeTide(C.unlock.analysis);
+    sim.time = c.from + 1;
+    sim.cargo = [{ zone, size: 9, kg: 2000, time: toxic ? c.from - 5 : 0 }];
+    moorAt(sim, PORTS[0]);
+    return portMenu(sim, 0, 'main', () => {});
+  };
+  it('con riesgo, la opción marcada no es vender y se dice lo que se pierde', () => {
+    const m = menu(true);
+    expect(m.options[m.start!].label).toBe('Zarpar');
+    expect(m.alert).toMatch(/riesgo alto.*2,0 t, unos .*€/);
+    const ok = menu(false);
+    expect(ok.start).toBeUndefined();
+    expect(ok.alert).toBeUndefined();
   });
 });

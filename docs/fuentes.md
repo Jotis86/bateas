@@ -12,6 +12,7 @@ Regla: lo que no se pueda comprobar no lo afirma Obdulia ni el Caderno.
 | Nadie le echa de comer; filtra hasta 8 litros por hora | No se usa pienso; filtra fitoplancton, hasta ocho litros de agua por hora | [2] |
 | De cría a plato, unos 17 meses | Media de unos 17 meses: 5 de semilla y 12 de desdoble, con mucha variación | [1] |
 | La cría se ata con una red fina que se deshace | La semilla, de 1-2 cm, se sujeta con una red fina biodegradable hasta que se agarra con el biso | [2] |
+| La cría se pega sola a los colectores | La semilla se saca de las rocas o de colectores (restos de redes o cuerdas) que se cuelgan en las bateas entre marzo y mayo | [1] |
 | Sin desdoblar crecen despacio y se sueltan | En cuerdas muy cargadas el crecimiento se hace muy lento; el desdoble evita desprendimientos | [1], [2] |
 | De una cuerda salen tres | Entre 2 y 4 cuerdas de desdoble por cada una de semilla, 3 de media | [1] |
 | La depuradora lo limpia en agua de mar y lo vende fresco | Debe depurarse con agua de mar de las rías y pasar por un centro de depuración o expedición | [1] |

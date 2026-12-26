@@ -6,10 +6,10 @@ import { eur, eurKg, months, plain, tons } from './format';
 // Contenido de los menús de amarre y de puerto. Sin DOM: sólo texto y acciones.
 
 export interface Option { label: string; detail: string; run?: () => void; /** Cierra el menú al elegirla. */ closes?: boolean }
-export interface Menu { title: string; text: string; options: Option[] }
+export interface Menu { title: string; text: string; options: Option[]; /** Franja de peligro bajo el texto. */ alert?: string; /** Opción marcada al abrir; si falta, la primera. */ start?: number }
 
 export const zoneName = (spot: number) => ZONES[RAFTS[spot].zone].name;
-export const TASK: Record<TaskKind, string> = { sow: 'Sembrar', split: 'Desdoblar', harvest: 'Cosechar', sample: 'Tomar muestra', reinforce: 'Reforzar' };
+export const TASK: Record<TaskKind, string> = { sow: 'Sembrar', split: 'Desdoblar', harvest: 'Cosechar', sample: 'Tomar muestra', reinforce: 'Reforzar', collect: 'Sacar cría' };
 export const RISK: Record<Risk, string> = { low: 'riesgo bajo', medium: 'riesgo medio', high: 'riesgo alto' };
 export const VARIANT: Record<Variant, string> = { normal: '', rush: 'con prisa', heavy: 'muy cargadas', rough: 'mala mar' };
 export const percent = (v: number) => `${Math.round(v * 100)} %`;
@@ -39,7 +39,7 @@ export function raftMenu(sim: Sim, r: Raft): Menu {
   const options: Option[] = [];
   for (const k of sim.tasksFor(r)) {
     let detail = '';
-    if (k === 'sow') detail = `Cuesta ${eur(C.raft.seedCost)}. En ${C.cycle.bestFrom} meses, unos ${eur(fullValue())}`;
+    if (k === 'sow') detail = `${sim.seedPrice ? `Cuesta ${eur(sim.seedPrice)}` : 'Gratis, con la cría que sacaste'}. En ${C.cycle.bestFrom} meses, unos ${eur(fullValue())}`;
     if (k === 'split') detail = `Protege unos ${eur(fullValue() * r.stock)} de cosecha`;
     if (k === 'harvest') {
       const kg = Math.min(sim.hold - sim.cargoKg, r.ropes * ropeKg(r.size) * r.stock);
@@ -48,6 +48,7 @@ export function raftMenu(sim: Sim, r: Raft): Menu {
       if (r.size < C.cycle.depuratorFrom) detail += '. Si dejas cuerdas, engordan más';
       else if (r.size < C.cycle.bestFrom) detail += `. A los ${C.cycle.bestFrom} meses valdrá más`;
     }
+    if (k === 'collect') detail = `Ahorra hasta ${eur(C.raft.seedCost * C.collect.sowings)} al sembrar`;
     if (k === 'sample') detail = `Cuesta ${eur(C.sample.cost)}. Ahora dan un ${percent(sim.tideChance)} de marea roja`;
     if (k === 'reinforce') detail = `Cuesta ${eur(C.storm.reinforceCost)}. Sin reforzar perderás ${sim.stormLoss(r)} de ${r.ropes} cuerdas`;
     options.push({ label: TASK[k], detail, closes: true, run: k === 'harvest' && sim.holdFull ? undefined : () => sim.startTask(k) });
@@ -124,7 +125,7 @@ export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => vo
     const q = sim.quote(port, b);
     const elsewhere = sim.ports.map((_, i) => ({ i, money: sim.quote(i, b).money })).sort((x, y) => y.money - x.money)[0];
     const tip = q.kg && elsewhere.i !== port && elsewhere.money > q.money * 1.05 ? `. En ${PORTS[elsewhere.i].name} dan ${eur(elsewhere.money)}` : '';
-    const off = b === 'depurator' ? 1 - sim.appetite(port, q.kg / 2) : 0, served = off > 0.03 ? `. Va servida: paga un ${percent(off)} menos` : '';
+    const off = b === 'depurator' ? 1 - sim.appetite(port, q.kg / 2) : 0, served = off > 0.03 ? `. Saturada: paga un ${percent(off)} menos` : '';
     options.push(q.kg > 0
       ? { label: `Vender a la ${name}: ${eur(q.money)}`, detail: `Se lleva ${tons(q.kg)}${served}${tip}`, run: () => sim.sellTo(b) }
       : { label: `Vender a la ${name}`, detail: cargo > 1 ? `Lo quiere de ${from} meses o más` : `Paga ${eurKg(sim.price(port, b, C.cycle.bestFrom))}. No llevas nada` });
@@ -137,8 +138,16 @@ export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => vo
   options.push({ label: 'Dormir hasta el mes que viene', detail: 'El mejillón crece. Si hay aviso, te despiertan', closes: true, run: () => { sim.skipMonth(); sim.castOff(); } });
   options.push({ label: 'Zarpar', detail: '', closes: true, run: () => sim.castOff() });
   let text = `Tienes ${eur(sim.money)}${sim.debt ? ` y debes ${eur(sim.debt)}` : ''}. Aquí el reloj no corre.`;
-  const risk = sim.rejectRisk();
-  if (risk > 0) text += `\nAnálisis: ${RISK[sim.riskLevel(risk)]} (${percent(risk)}) de perder la bodega entera.\n${lotText(sim).join('\n')}`;
+  const risk = sim.rejectRisk(), level = sim.riskLevel(risk);
+  let alert: string | undefined, start: number | undefined;
+  if (risk > 0) text += `\n${lotText(sim).join('\n')}`;
+  if (risk > 0) {
+    const money = Math.max(sim.quote(port, 'depurator').money, sim.quote(port, 'cannery').money);
+    alert = `Análisis: ${RISK[level]} (${percent(risk)}). Si sale mal pierdes la bodega entera: ${tons(cargo)}, unos ${eur(money)}.`;
+    // con riesgo de verdad, vender se elige a propósito
+    if (level !== 'low') start = options.length - 1;
+  }
+  if (sim.glut(port) > 0.03) text += `\nDepuradora saturada: paga un ${percent(sim.glut(port))} menos. Se recupera con los meses.`;
   if (c) text += `\nContrato: ${contractText(c, sim)}. Entregado: ${tons(c.delivered)}.`;
-  return { title, text, options };
+  return { title, text, options, alert, start };
 }

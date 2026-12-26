@@ -18,7 +18,7 @@ export const STRATEGIES = {
 export type Strategy = keyof typeof STRATEGIES;
 
 interface Goal { port?: number; target: Target; value: number; seconds: number; is: (sim: Sim) => boolean }
-const SECONDS: Record<TaskKind, number> = { sow: 7, split: 8, harvest: 10, sample: 3.5, reinforce: 4.5 };
+const SECONDS: Record<TaskKind, number> = { sow: 7, split: 8, harvest: 10, sample: 3.5, reinforce: 4.5, collect: 4.5 };
 const MONTH = C.time.secondsPerMonth;
 
 export class Player {
@@ -146,6 +146,7 @@ export class Player {
   private worth(sim: Sim, r: Raft, k: TaskKind): number {
     const left = sim.timeLeft / MONTH, zone = RAFTS[r.spot].zone;
     if (k === 'sow') return 9000 * C.market.finalWaterFactor * Math.min(1, left / C.cycle.bestFrom) - C.raft.seedCost;
+    if (k === 'collect') return C.raft.seedCost * C.collect.sowings * 0.9;
     if (k === 'split') return 4000 * r.stock;
     if (k === 'sample') {
       // sólo si hay algo en juego y la duda es grande

@@ -78,6 +78,8 @@ export const CONFIG = {
   },
 
   sow: { beats: 8, interval: 0.62, lead: 1.1, perfect: 0.09, miss: 0.26 },
+  /** Colectores de tus tres primeras bateas, hasta que llegan las mejoras: tandas por batea, espera entre ellas (s) y siembras que ahorra cada una. */
+  collect: { beats: 5, rounds: 2, refill: 40, sowings: 0.5 },
   split: { ropes: 3, sweep: 1.9, pause: 0.45, perfect: 0.025, miss: 0.14 },
   lift: {
     riseSeconds: 1.25,

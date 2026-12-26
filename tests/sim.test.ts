@@ -110,9 +110,9 @@ describe('cosechar', () => {
     else expect(e.some((q) => q.type === 'taskDone')).toBe(true);
     expect(sim.rafts[0].stage).toBe('empty');
     expect(sim.moored?.kind).toBe('raft');
-    expect(sim.tasksFor(sim.rafts[0])).toEqual([]);
+    expect(sim.tasksFor(sim.rafts[0])).toEqual(['collect']);
     later(sim, 1);
-    expect(sim.tasksFor(sim.rafts[0])).toEqual(['sow']);
+    expect(sim.tasksFor(sim.rafts[0])).toEqual(['sow', 'collect']);
   });
   it('la zona buena encoge con cada cuerda seguida', () => {
     const sim = new Sim(1), widths: number[] = [];

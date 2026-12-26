@@ -102,6 +102,16 @@ export class Minimap {
       g.fillRect(x - r, y - r, 2 * r, 2 * r);
       g.strokeRect(x - r, y - r, 2 * r, 2 * r);
     }
+    // depuradora saturada: cuánto baja, sobre su puerto
+    PORTS.forEach((p, i) => {
+      const off = sim.glut(i);
+      if (off < 0.03) return;
+      const [x, y] = this.at(p.x, p.z), text = `−${Math.round(off * 100)} %`, ty = y + (p.name === 'Vigo' ? 14 : -14) * u, w = g.measureText(text).width / 2 + 3 * u;
+      g.fillStyle = '#0b2b33';
+      g.fillRect(x - w, ty - 7 * u, 2 * w, 14 * u);
+      g.fillStyle = '#ffd36b';
+      g.fillText(text, x, ty + u);
+    });
     const [tx, ty] = this.at(goal.x, goal.z);
     g.beginPath();
     g.arc(tx, ty, 12 * u, 0, 7);

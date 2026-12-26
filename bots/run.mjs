@@ -1,4 +1,4 @@
-// npm run bots [partidas] [estrategias]: compara estrategias con las mismas semillas, en varios procesos.
+// npm run bots [partidas] [estrategias] [primera semilla]: compara estrategias con las mismas semillas, en varios procesos.
 import { execFile } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { promisify } from 'node:util';
@@ -6,10 +6,11 @@ import { build } from 'vite';
 
 const run = promisify(execFile), N = Number(process.argv[2] ?? 200), CHUNK = 25;
 const names = (process.argv[3] ?? 'cinco,ocho,contratos,avisos,mixto').split(',');
+const FIRST = Number(process.argv[4] ?? 1);
 const outDir = `node_modules/.bots${process.env.TAG ?? ''}`;
 await build({ configFile: false, logLevel: 'error', build: { ssr: 'bots/worker.ts', outDir, emptyOutDir: true, rollupOptions: { output: { entryFileNames: 'worker.mjs' } } } });
 
-const jobs = names.flatMap((n) => Array.from({ length: Math.ceil(N / CHUNK) }, (_, i) => [n, 1 + i * CHUNK, Math.min(N, (i + 1) * CHUNK) + 1]));
+const jobs = names.flatMap((n) => Array.from({ length: Math.ceil(N / CHUNK) }, (_, i) => [n, FIRST + i * CHUNK, FIRST + Math.min(N, (i + 1) * CHUNK)]));
 const all = Object.fromEntries(names.map((n) => [n, []]));
 await Promise.all(Array.from({ length: Math.max(2, Math.min(9, availableParallelism() - 3)) }, async () => {
   for (let j; (j = jobs.shift()); ) {
@@ -21,7 +22,7 @@ for (const n of names) all[n].sort((a, b) => a.seed - b.seed);
 
 const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, col = (n, k) => all[n].map((r) => r[k]);
 const table = (keys, f) => console.table(Object.fromEntries(names.map((n) => [n, Object.fromEntries(keys.map((k) => [k, f(n, k)]))])));
-console.log(`Medias de ${N} partidas por estrategia`);
+console.log(`Medias de ${N} partidas por estrategia, semillas ${FIRST} a ${FIRST + N - 1}`);
 table(['result', 'harvests', 'age', 'ageSd', 'ageRange', 'canneryShare', 'jobShare', 'contracts', 'sales'], (n, k) => +mean(col(n, k)).toFixed(k === 'result' ? 0 : 2));
 table(['jobs', 'jobsOffered', 'rejected', 'analysed', 'samples', 'dumpedTons', 'ropesLost', 'rafts', 'tons'], (n, k) => +mean(col(n, k)).toFixed(2));
 console.log('Ratos muertos, s: media | peor caso');

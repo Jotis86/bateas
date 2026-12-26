@@ -37,7 +37,7 @@ export function doTask(sim: Sim, error = 0): SimEvent[] {
   for (let k = 0; sim.task && sim.task === start && k < 6000; k++) {
     const t = sim.task;
     let action = false;
-    if (t.kind === 'sow' || t.kind === 'reinforce') {
+    if (t.kind === 'sow' || t.kind === 'reinforce' || t.kind === 'collect') {
       const at = t.beats[t.hits.indexOf(null)] + error;
       action = t.t >= at - STEP && t.t < at + 0.05;
     } else if (t.kind === 'split') {

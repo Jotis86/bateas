@@ -17,7 +17,7 @@ export interface Input {
 
 /** Las que piden las vecinas; el resto son sólo tuyas. */
 export type JobKind = 'sow' | 'split' | 'harvest';
-export type TaskKind = JobKind | 'sample' | 'reinforce';
+export type TaskKind = JobKind | 'sample' | 'reinforce' | 'collect';
 export type CrewTask = JobKind | 'reinforce';
 export type Variant = 'normal' | 'rush' | 'heavy' | 'rough';
 export type Buyer = 'depurator' | 'cannery';
@@ -36,6 +36,8 @@ export interface Raft {
   ropes: number;
   /** Lo que aguanta el refuerzo para el próximo temporal, 0 a 1. */
   reinforced: number;
+  /** Colector colgado: tandas de cría que le quedan y desde cuándo está lista la siguiente. */
+  collector?: { rounds: number; ready: number };
   warned: boolean;
 }
 export interface Job { id: number; spot: number; task: JobKind; variant: Variant; pay: number; expires: number }
@@ -52,7 +54,7 @@ export type Risk = 'low' | 'medium' | 'high';
 
 export interface Lift { t: number; lo: number; hi: number; /** Centro y ancho de la zona buena sin mala mar. */ mid: number; width: number }
 interface TaskBase { score: number; job: Job | null; raft: Raft | null; /** Mala mar: las marcas bailan. */ rough: boolean }
-export interface SowTask extends TaskBase { kind: 'sow' | 'reinforce'; t: number; beats: number[]; hits: (number | null)[] }
+export interface SowTask extends TaskBase { kind: 'sow' | 'reinforce' | 'collect'; t: number; beats: number[]; hits: (number | null)[] }
 export interface SplitTask extends TaskBase { kind: 'split'; t: number; /** Posición de la cuchilla, 0 a 1. */ at: number; rope: number; cuts: number[]; scores: number[] }
 export interface HarvestTask extends TaskBase { kind: 'harvest'; lift: Lift | null; streak: number; left: number; scores: number[] }
 export interface SampleTask extends TaskBase { kind: 'sample'; t: number }
@@ -204,6 +206,7 @@ export class Sim {
       stage: !size ? 'empty' : size < C.cycle.splitFrom ? 'cria' : 'engorde',
     });
     this.rafts = [raft(OWN_SPOTS[0], C.start.ready), raft(OWN_SPOTS[1], 0), raft(OWN_SPOTS[2], C.start.half)];
+    for (const r of this.rafts) r.collector = { rounds: C.collect.rounds, ready: 0 };
     this.ports = PORTS.map((def) => ({ def, factor: { depurator: 1, cannery: 1 }, served: 0 }));
     this.rollPrices();
     // sale del muelle proa a la ría
@@ -230,6 +233,8 @@ export class Sim {
 
   /** €/kg de hoy para una talla. */
   price(port: number, buyer: Buyer, size: number, extra = 0) { return basePrice(size, buyer) * this.ports[port].factor[buyer] * (buyer === 'depurator' ? this.appetite(port, extra) : 1); }
+  /** Cuánto baja ya el precio la depuradora de un puerto, 0 a 1. */
+  glut(port: number) { return 1 - this.appetite(port); }
   /** Ganas que le quedan a la depuradora de un puerto, 1 = todas, si además le vendes `extra` kg. */
   appetite(port: number, extra = 0): number {
     if (!this.unlocked('glut')) return 1;
@@ -308,11 +313,16 @@ export class Sim {
     const list: TaskKind[] = [];
     if (this.tide && this.belief > 0 && this.belief < 1 && !this.sampled && this.unlocked('sample')) list.push('sample');
     if (this.stormComing && r.stage !== 'empty' && !r.reinforced) list.push('reinforce');
+    if (r.collector?.rounds && this.time >= r.collector.ready && !this.unlocked('upgrades')) list.push('collect');
     if (r.stage === 'empty') return this.unlocked('sow') ? ['sow', ...list] : list;
     if (r.size >= C.cycle.canneryFrom && !this.closed[RAFTS[r.spot].zone]) list.unshift('harvest');
     if (r.stage === 'cria' && r.age >= C.cycle.splitFrom && r.size < C.cycle.canneryFrom && this.unlocked('split')) list.unshift('split');
     return list;
   }
+
+  /** Cría sacada de los colectores: 1 = una siembra gratis. */
+  freeSeed = 0;
+  get seedPrice() { return Math.round(C.raft.seedCost * (1 - Math.min(1, this.freeSeed))); }
 
   // --- temporal
   get storm(): Storm | null { return this.storms.find((q) => this.time >= q.warnAt && this.time < q.end) ?? null; }
@@ -406,12 +416,15 @@ export class Sim {
       this.events.push({ type: 'holdFull' });
       return false;
     }
-    if (raft && kind === 'sow') this.pay(C.raft.seedCost);
+    if (raft && kind === 'sow') {
+      this.pay(this.seedPrice);
+      this.freeSeed = Math.max(0, this.freeSeed - 1);
+    }
     if (kind === 'sample') this.pay(C.sample.cost);
     if (kind === 'reinforce') this.pay(C.storm.reinforceCost);
     const base: TaskBase = { score: 0, job, raft, rough: this.stormy || job?.variant === 'rough' };
-    if (kind === 'sow' || kind === 'reinforce') {
-      const n = kind === 'sow' ? C.sow.beats : C.storm.beats;
+    if (kind === 'sow' || kind === 'reinforce' || kind === 'collect') {
+      const n = { sow: C.sow, reinforce: C.storm, collect: C.collect }[kind].beats;
       const beats = Array.from({ length: n }, (_, i) => C.sow.lead + i * C.sow.interval + (base.rough && i ? between(this.rng, -1, 1) * C.rough.beat : 0));
       this.task = { ...base, kind, t: 0, beats, hits: beats.map(() => null) };
     }
@@ -766,7 +779,11 @@ export class Sim {
     });
     if (t.hits.some((h) => h === null)) return;
     t.score = mean(t.hits as number[]);
-    if (t.raft && t.kind === 'reinforce') t.raft.reinforced = C.storm.minHold + (1 - C.storm.minHold) * t.score;
+    if (t.raft && t.kind === 'collect') {
+      t.raft.collector!.rounds--;
+      t.raft.collector!.ready = this.time + C.collect.refill;
+      this.freeSeed += t.score * C.collect.sowings;
+    } else if (t.raft && t.kind === 'reinforce') t.raft.reinforced = C.storm.minHold + (1 - C.storm.minHold) * t.score;
     else if (t.raft)
       Object.assign(t.raft, { stage: 'cria', age: 0, size: 0, ropes: C.raft.ropes, reinforced: 0, warned: false, stock: C.raft.worstSow + (1 - C.raft.worstSow) * t.score });
     this.finishTask(t);
@@ -879,7 +896,7 @@ export class Sim {
       this.stats.jobMoney += money;
       this.earn(money);
       this.events.push({ type: 'paid', money });
-    } else if (t.kind !== 'sample' && t.kind !== 'reinforce') this.learned.add(t.kind);
+    } else if (t.kind !== 'sample' && t.kind !== 'reinforce' && t.kind !== 'collect') this.learned.add(t.kind);
     // recién vaciada, ofrece sembrar sin tener que volver a amarrar
     if (t.raft && t.kind === 'harvest') this.moor(this.moored!);
     else this.castOff();

@@ -27,12 +27,19 @@ export function objective(sim: Sim): Objective {
   if (!learned.has('harvest') && !stats.sales) return at(rafts[0], `Cosecha tu batea de ${zoneOf(rafts[0])}: ya está lista`, true);
   if (!stats.sales) return port('Lleva el mejillón a puerto y véndelo', true);
   if (!learned.has('sow')) {
+    const more = !sim.unlocked('sow') && (sim.cargo.length ? null : rafts.find((r) => sim.tasksFor(r).includes('harvest')));
+    if (sim.cargo.length) return port('Vende lo que llevas a bordo', true);
+    if (more) return at(more, `Vuelve a ${zoneOf(more)}: quedan cuerdas por izar`, true);
+    const c = sim.unlocked('sow') ? null : can('collect');
+    if (c) return at(c, `Saca cría del colector de ${zoneOf(c)}`, true);
     if (!sim.unlocked('sow')) return port('La cría llega el mes que viene: duerme en puerto', true);
     const r = rafts[1].stage === 'empty' ? rafts[1] : can('sow');
     if (r) return at(r, `Siembra tu batea vacía de ${zoneOf(r)}`, true);
   }
   if (!learned.has('split')) {
     const r = can('split');
+    const e = can('sow') ?? can('collect');
+    if (!r && e) return at(e, e.stage === 'empty' && sim.tasksFor(e).includes('sow') ? `Siembra en ${zoneOf(e)}` : `Saca cría del colector de ${zoneOf(e)}`, true);
     if (r) return at(r, `Desdobla la cría de ${zoneOf(r)}: ya va apretada`, true);
   }
 
@@ -64,6 +71,8 @@ export function objective(sim: Sim): Objective {
   const empty = can('sow');
   if (empty) return at(empty, `Siembra en ${zoneOf(empty)}: vacía no da nada`);
   if (sim.cargo.length) return port('Vende lo que llevas a bordo');
+  const collector = can('collect');
+  if (collector) return at(collector, `Saca cría del colector de ${zoneOf(collector)}`);
   if (sim.offer) return port(`La conservera ofrece contrato: míralo en puerto`);
   const cost = !sim.unlocked('upgrades') ? Infinity : Math.min(...(['motor', 'hold', 'raft', 'crane'] as const).map((u) => sim.upgradeCost(u) ?? Infinity));
   if (sim.money >= cost + CONFIG.raft.seedCost && sim.timeLeft > 6 * CONFIG.time.secondsPerMonth) return port('Tienes cuartos: mira las mejoras en puerto');
