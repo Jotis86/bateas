@@ -1,0 +1,36 @@
+// npm run bots [partidas] [estrategias]: compara estrategias con las mismas semillas, en varios procesos.
+import { execFile } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+import { promisify } from 'node:util';
+import { build } from 'vite';
+
+const run = promisify(execFile), N = Number(process.argv[2] ?? 200), CHUNK = 25;
+const names = (process.argv[3] ?? 'cinco,ocho,contratos,avisos,mixto').split(',');
+const outDir = `node_modules/.bots${process.env.TAG ?? ''}`;
+await build({ configFile: false, logLevel: 'error', build: { ssr: 'bots/worker.ts', outDir, emptyOutDir: true, rollupOptions: { output: { entryFileNames: 'worker.mjs' } } } });
+
+const jobs = names.flatMap((n) => Array.from({ length: Math.ceil(N / CHUNK) }, (_, i) => [n, 1 + i * CHUNK, Math.min(N, (i + 1) * CHUNK) + 1]));
+const all = Object.fromEntries(names.map((n) => [n, []]));
+await Promise.all(Array.from({ length: Math.max(2, Math.min(9, availableParallelism() - 3)) }, async () => {
+  for (let j; (j = jobs.shift()); ) {
+    const { stdout } = await run(process.execPath, [`${outDir}/worker.mjs`, ...j.map(String)], { maxBuffer: 1e8 });
+    all[j[0]].push(...JSON.parse(stdout));
+  }
+}));
+for (const n of names) all[n].sort((a, b) => a.seed - b.seed);
+
+const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, col = (n, k) => all[n].map((r) => r[k]);
+const table = (keys, f) => console.table(Object.fromEntries(names.map((n) => [n, Object.fromEntries(keys.map((k) => [k, f(n, k)]))])));
+console.log(`Medias de ${N} partidas por estrategia`);
+table(['result', 'harvests', 'age', 'ageSd', 'ageRange', 'canneryShare', 'jobShare', 'contracts', 'sales'], (n, k) => +mean(col(n, k)).toFixed(k === 'result' ? 0 : 2));
+table(['jobs', 'jobsOffered', 'rejected', 'analysed', 'samples', 'ropesLost', 'rafts', 'tons'], (n, k) => +mean(col(n, k)).toFixed(2));
+console.log('Ratos muertos, s: media | peor caso');
+table(['idle', 'ownIdle', 'gap', 'meanGap'], (n, k) => `${mean(col(n, k)).toFixed(1)} | ${Math.max(...col(n, k)).toFixed(1)}`);
+if (all.mixto) {
+  const m = all.mixto, others = names.filter((n) => n !== 'mixto');
+  for (const n of others) console.log(`mixto gana a ${n}: ${m.filter((r, i) => r.result > all[n][i].result).length} de ${N}`);
+  if (others.length) console.log(`mixto es el mejor de todos: ${m.filter((r, i) => others.every((n) => r.result > all[n][i].result)).length} de ${N}`);
+  console.log(`partidas del mixto con 2 meses o más entre su cosecha más joven y la más vieja: ${m.filter((r) => r.ageRange >= 2).length} de ${N}`);
+  const an = m.reduce((a, r) => a + r.analysed, 0);
+  console.log(`cargas analizadas que se rechazan (mixto): ${an ? Math.round((100 * m.reduce((a, r) => a + r.rejected, 0)) / an) : 0} %; sobre todas las ventas: ${((100 * m.reduce((a, r) => a + r.rejected, 0)) / m.reduce((a, r) => a + r.sales + r.rejected, 0)).toFixed(1)} %`);
+}

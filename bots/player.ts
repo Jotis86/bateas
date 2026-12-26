@@ -1,26 +1,47 @@
 import { CONFIG as C } from '../src/config';
+import { RAFTS } from '../src/sim/places';
 import { makeRng } from '../src/sim/rng';
-import { Sim, basePrice, type Buyer, type Input, type TaskKind } from '../src/sim/sim';
+import { Sim, basePrice, ropeKg, type Contract, type Input, type Raft, type TaskKind } from '../src/sim/sim';
 import { portTarget, raftTarget, steer, waterDistance, type Target } from './autopilot';
 
-/** Jugador automático: en cada momento va a lo que más rinde por segundo. */
-type Goal = { target: Target; value: number; seconds: number; is: (sim: Sim) => boolean };
+/**
+ * Estrategias. Todas navegan, siembran, desdoblan, compran y aceptan jornales igual;
+ * sólo cambia cuándo cosechan, a quién venden y si hacen caso a los avisos.
+ */
+export const STRATEGIES = {
+  cinco: { name: 'Siempre a los 5', harvestAt: 5, contracts: false, reacts: false },
+  ocho: { name: 'Siempre a los 8', harvestAt: 8, contracts: false, reacts: false },
+  contratos: { name: 'Solo contratos', harvestAt: 9.7, contracts: true, reacts: false },
+  avisos: { name: 'A los 8 con avisos', harvestAt: 8, contracts: false, reacts: true },
+  mixto: { name: 'Mixto', harvestAt: 8, contracts: true, reacts: true },
+} as const;
+export type Strategy = keyof typeof STRATEGIES;
+
+interface Goal { target: Target; value: number; seconds: number; is: (sim: Sim) => boolean }
+const SECONDS: Record<TaskKind, number> = { sow: 7, split: 8, harvest: 10, sample: 3.5, reinforce: 4.5 };
+const MONTH = C.time.secondsPerMonth;
 
 export class Player {
   private goal: Goal | null = null;
   private rng = makeRng(12345);
   private aim = 0;
   private key = '';
+  private held: Input | null = null;
+  private tick = 0;
+  private s: (typeof STRATEGIES)[Strategy];
 
   /** `sloppy`: error de pulso, en segundos (0 = perfecto). */
-  constructor(private sloppy = 0.05, private useJobs = true, private harvestAt: number = C.cycle.bestFrom) {}
+  constructor(strategy: Strategy = 'mixto', private sloppy = 0.05) { this.s = STRATEGIES[strategy]; }
 
   get idle() { return !this.goal; }
+  /** Vuelve a pensar: lo llama el corredor de vez en cuando y al cambiar algo. */
+  rethink() { this.goal = null; }
 
   input(sim: Sim): Input {
     const out: Input = { throttle: 0, turn: 0, action: false };
     if (sim.task) {
       this.goal = null;
+      if (this.enough(sim)) return { ...out, throttle: 1 };
       return { ...out, action: this.press(sim) };
     }
     if (sim.moored) this.menu(sim);
@@ -28,11 +49,17 @@ export class Player {
     this.goal ??= this.choose(sim);
     if (!this.goal) return out;
     if (this.goal.is(sim)) return { ...out, action: Math.floor(sim.time * 20) % 2 === 0 };
-    return steer(sim, this.goal.target);
+    // corregir el rumbo 20 veces por segundo basta
+    if (this.tick++ % 3 === 0 || !this.held) this.held = steer(sim, this.goal.target);
+    return this.held;
   }
 
-  /** Vuelve a pensar: lo llama el corredor de vez en cuando. */
-  rethink() { this.goal = null; }
+  /** Cosecha temprana para un contrato: con lo que falta basta, el resto sigue engordando. */
+  private enough(sim: Sim): boolean {
+    const t = sim.task!, c = this.s.contracts ? sim.contract : null;
+    if (t.kind !== 'harvest' || !t.raft || t.lift || !c || t.raft.size >= C.cycle.depuratorFrom || sim.timeLeft < 2 * MONTH) return false;
+    return sim.contractKg() >= c.kg - c.delivered;
+  }
 
   private jitter(key: string): number {
     if (key !== this.key) {
@@ -44,66 +71,134 @@ export class Player {
 
   private press(sim: Sim): boolean {
     const t = sim.task!;
-    if (t.kind === 'sow') {
-      const i = t.hits.indexOf(null), at = C.sow.lead + i * C.sow.interval + this.jitter(`s${sim.time - t.t}${i}`);
+    if (t.kind === 'sample') return false;
+    if (t.kind !== 'split' && t.kind !== 'harvest') {
+      const i = t.hits.indexOf(null), at = t.beats[i] + this.jitter(`s${t.beats[1]}${i}`);
       return t.t >= at && t.t < at + 0.1;
     }
     if (t.kind === 'split') {
       if (t.cuts.length > 1) return false;
-      const at = (C.split.sweep * (t.cuts.length + 1)) / 3 + this.jitter(`c${t.rope}${t.cuts.length}`);
-      return t.t >= at && t.t < at + 0.1;
+      const at = (t.cuts.length + 1) / 3 + this.jitter(`c${t.rope}${t.cuts.length}`) / C.split.sweep;
+      return t.at >= at && t.at < at + 0.06;
     }
     if (!t.lift) return Math.floor(sim.time * 20) % 2 === 0;
-    return t.lift.t * C.lift.riseSeconds < ((t.lift.lo + t.lift.hi) / 2) * C.lift.riseSeconds + this.jitter(`h${t.lift.lo}`);
+    return t.lift.t < (t.lift.lo + t.lift.hi) / 2 + this.jitter(`h${t.lift.mid}`) / C.lift.riseSeconds;
   }
+
+  // --- decisiones en puerto y batea
 
   private menu(sim: Sim) {
     const at = sim.moored!;
-    if (at.kind === 'port') {
-      const buyers: Buyer[] = ['depurator', 'cannery'];
-      buyers.sort((a, b) => sim.quote(at.index, b).money - sim.quote(at.index, a).money);
-      for (const b of buyers) sim.sellTo(b);
-      const left = sim.timeLeft / C.time.secondsPerMonth;
-      for (const [u, min] of [['raft', 9], ['hold', 7], ['motor', 7]] as const) {
-        const cost = sim.upgradeCost(u);
-        if (cost !== null && left > min && sim.money >= cost + C.raft.seedCost) sim.buy(u);
-      }
-    } else if (at.kind === 'job') {
+    if (at.kind === 'port') this.port(sim, at.index);
+    else if (at.kind === 'job') {
       const j = sim.jobs.find((q) => q.id === at.id);
-      if (j && this.useJobs) sim.startTask(j.task);
+      if (j) sim.startTask(j.task);
     } else {
-      const k = sim.tasksFor(sim.rafts[at.index]).find((q) => this.worth(sim, at.index, q) > 0);
-      if (k) sim.startTask(k);
+      const list = sim.tasksFor(sim.rafts[at.index]).map((k) => ({ k, v: this.worth(sim, sim.rafts[at.index], k) })).sort((a, b) => b.v - a.v);
+      if (list[0]?.v > 0) sim.startTask(list[0].k);
     }
     if (!sim.task) sim.castOff();
     this.goal = null;
   }
 
-  private worth(sim: Sim, index: number, k: TaskKind): number {
-    const r = sim.rafts[index], left = sim.timeLeft / C.time.secondsPerMonth;
+  private port(sim: Sim, port: number) {
+    if (this.s.reacts) this.throwRisky(sim, port);
+    if (this.s.contracts) {
+      if (sim.offer && !sim.contract && this.likes(sim, sim.offer)) sim.sign();
+      sim.deliver();
+    }
+    // lo que sirva para el contrato y sea de otro puerto, se guarda
+    if (!(this.s.contracts && sim.contract && sim.contractKg() > 500 && sim.contract.port !== port)) {
+      const a = sim.quote(port, 'depurator').money, b = sim.quote(port, 'cannery').money;
+      for (const q of a >= b ? (['depurator', 'cannery'] as const) : (['cannery', 'depurator'] as const)) sim.sellTo(q);
+    }
+    const left = sim.timeLeft / MONTH;
+    for (const [u, min] of [['raft', 8.5], ['hold', 6], ['motor', 6], ['crane', 6]] as const) {
+      const cost = sim.upgradeCost(u);
+      if (cost !== null && left > min && sim.money >= cost + C.raft.seedCost) sim.buy(u);
+    }
+    // el marinero sólo compensa a quien falla el pulso
+    if (this.sloppy > 0.1 && left > 4 && !sim.crew && sim.money > C.upgrades.crew.cost + 1200) sim.hire('harvest');
+  }
+
+  /** Tira un lote si vender el resto vale más que jugárselo todo. */
+  private throwRisky(sim: Sim, port: number) {
+    const value = (skip: number) => {
+      const l = sim.cargo.filter((_, i) => i !== skip);
+      const money = l.reduce((q, x) => q + x.kg * Math.max(sim.price(port, 'depurator', x.size), sim.price(port, 'cannery', x.size)), 0);
+      return money * (1 - sim.rejectRisk(l));
+    };
+    for (let i = sim.cargo.length - 1; i >= 0; i--) if (sim.cargo.length > 1 && value(i) > value(-1)) sim.dump(i);
+  }
+
+  /** ¿Compensa el contrato? Sólo si la prima es buena y habrá mejillón pequeño a tiempo. */
+  private likes(sim: Sim, c: Contract): boolean {
+    const months = (c.until - sim.time) / MONTH;
+    const kg = sim.rafts.reduce((q, r) => {
+      if (r.stage === 'empty') return q;
+      const size = Math.min(C.contract.sizeTo - 0.2, r.size + months - 0.7);
+      return size >= C.contract.sizeFrom && r.size < C.contract.sizeTo - 0.3 ? q + r.ropes * r.stock * ropeKg(size) : q;
+    }, 0);
+    if (kg < c.kg * 1.05) return false;
+    return !this.s.reacts || c.bonus / c.kg >= 0.8;
+  }
+
+  private worth(sim: Sim, r: Raft, k: TaskKind): number {
+    const left = sim.timeLeft / MONTH, zone = RAFTS[r.spot].zone;
     if (k === 'sow') return 9000 * C.market.finalWaterFactor * Math.min(1, left / C.cycle.bestFrom) - C.raft.seedCost;
     if (k === 'split') return 4000 * r.stock;
+    if (k === 'sample') {
+      // sólo si hay algo en juego y la duda es grande
+      const stake = sim.rafts.some((q) => q.size >= C.cycle.depuratorFrom - 0.5 && sim.zoneRisk(RAFTS[q.spot].zone) > 0.2);
+      return this.s.reacts && stake && Math.abs(sim.tideChance - 0.55) < 0.17 ? 900 : 0;
+    }
+    if (k === 'reinforce') {
+      if (!this.s.reacts || !sim.storm) return 0;
+      // el temporal no espera: pesa cuatro veces más que algo que puede hacerse luego
+      return sim.stormLoss(r) * C.raft.ropeKg * r.stock * Math.min(1, (r.size + 2) / C.cycle.bestFrom) * 0.9 * 4 - C.storm.reinforceCost;
+    }
     const free = sim.hold - sim.cargoKg;
     if (free < 500) return 0;
-    const ripe = r.size >= this.harvestAt || (left < 1.5 && r.size >= C.cycle.canneryFrom);
-    if (!ripe) return 0;
-    const all = sim.raftValue(r);
-    return all * Math.min(1, (free * basePrice(r.size, 'depurator') || free * C.market.cannery) / all);
+    const kg = Math.min(free, r.ropes * ropeKg(r.size) * r.stock);
+    const c = this.s.contracts ? sim.contract : null;
+    if (c && sim.fits(r.size)) {
+      const need = c.kg - c.delivered - sim.contractKg();
+      // si aún crece y sobra plazo, espera a que dé más kilos
+      const spare = (c.until - sim.time) / MONTH;
+      const enough = r.ropes * ropeKg(r.size) * r.stock >= need || spare < 1.3 || r.size > C.contract.sizeTo - 0.8;
+      if (need > 100 && enough) return Math.min(need, kg) * (C.market.cannery + c.bonus / c.kg) + Math.max(0, kg - need) * C.market.cannery;
+    }
+    let from: number = this.s.harvestAt;
+    if (left < 1.5) from = Math.min(from, C.cycle.canneryFrom);
+    // con aviso serio, mejor un mes antes que encerrado mes y medio
+    if (this.s.reacts && sim.tide && sim.zoneRisk(zone) > 0.35) from = Math.min(from, C.cycle.depuratorFrom);
+    if (r.size < from) return 0;
+    const price = Math.max(basePrice(r.size, 'depurator'), basePrice(r.size, 'cannery'));
+    const hurry = this.s.reacts ? 1 + sim.zoneRisk(zone) : 1;
+    return kg * price * hurry;
   }
 
   private choose(sim: Sim): Goal | null {
     const goals: Goal[] = [];
-    const seconds: Record<TaskKind, number> = { sow: 7, split: 8, harvest: 10 };
     sim.rafts.forEach((r, index) => {
       for (const k of sim.tasksFor(r)) {
-        const value = this.worth(sim, index, k);
-        if (value > 0) goals.push({ target: raftTarget(r.spot), value, seconds: seconds[k], is: (s) => { const q = s.reachable(); return q?.kind === 'raft' && q.index === index; } });
+        const value = this.worth(sim, r, k), target = raftTarget(r.spot);
+        if (value <= 0) continue;
+        if (k === 'reinforce' && waterDistance(sim, target) / 1.1 + 4 > sim.storm!.start - sim.time) continue;
+        goals.push({ target, value, seconds: SECONDS[k], is: (s) => { const q = s.reachable(); return q?.kind === 'raft' && q.index === index; } });
       }
     });
-    if (this.useJobs) for (const j of sim.jobs)
-      goals.push({ target: raftTarget(j.spot), value: j.pay * 0.9, seconds: seconds[j.task], is: (s) => { const q = s.reachable(); return q?.kind === 'job' && q.id === j.id; } });
+    for (const j of sim.jobs) {
+      const target = raftTarget(j.spot);
+      if (waterDistance(sim, target) / 1.15 + 1 > j.expires - sim.time) continue;
+      goals.push({ target, value: j.pay * 0.9, seconds: SECONDS[j.task], is: (s) => { const q = s.reachable(); return q?.kind === 'job' && q.id === j.id; } });
+    }
     sim.ports.forEach((_, index) => {
-      const value = Math.max(sim.quote(index, 'depurator').money, sim.quote(index, 'cannery').money);
+      let value = 0;
+      const c = this.s.contracts ? sim.contract : null, mine = c ? sim.contractKg() : 0;
+      if (c && mine > 0 && c.port === index) value = mine * (C.market.cannery + c.bonus / c.kg);
+      else if (!(c && mine > 500)) value = Math.max(sim.quote(index, 'depurator').money, sim.quote(index, 'cannery').money);
+      if (this.s.contracts && sim.offer && !sim.contract && this.likes(sim, sim.offer)) value += sim.offer.bonus * 0.5;
       if (value > 0) goals.push({ target: portTarget(index), value, seconds: 1, is: (s) => { const q = s.reachable(); return q?.kind === 'port' && q.index === index; } });
     });
     let best: Goal | null = null, m = 0;
@@ -118,40 +213,43 @@ export class Player {
 }
 
 export interface Report {
-  result: number; sold: number; jobMoney: number; water: number;
-  harvests: number; sales: number; jobs: number; tons: number; cannery: number; rafts: number;
-  /** Rato más largo sin ninguna tarea útil en toda la ría. */
-  worstIdle: number; totalIdle: number;
-  /** Lo mismo sin contar los encargos: sólo lo tuyo. */
-  worstOwnIdle: number;
-  /** Rato más largo entre dos tareas, contando la navegación. */
-  worstGap: number; meanGap: number;
+  result: number; harvests: number; sales: number; tons: number;
+  /** Media, desviación y diferencia entre la cosecha más joven y la más vieja, en meses. */
+  age: number; ageSd: number; ageRange: number;
+  canneryShare: number; jobShare: number;
+  contracts: number; jobs: number; jobsOffered: number; rejected: number; analysed: number; samples: number; ropesLost: number; rafts: number;
+  /** Rachas más largas, s: sin tarea útil; sin tarea propia; y entre dos tareas con la navegación. */
+  idle: number; ownIdle: number; gap: number; meanGap: number;
 }
 
-export function play(seed: number, sloppy = 0.05, useJobs = true, harvestAt: number = C.cycle.bestFrom): Report {
-  const sim = new Sim(seed), bot = new Player(sloppy, useJobs, harvestAt), dt = C.time.step;
+export function play(seed: number, strategy: Strategy, sloppy = 0.05): Report {
+  const sim = new Sim(seed), bot = new Player(strategy, sloppy), dt = C.time.step;
   let idle = 0, ownIdle = 0, gap = 0, n = 0;
-  const out = { worstIdle: 0, totalIdle: 0, worstOwnIdle: 0, worstGap: 0 }, gaps: number[] = [];
+  const top = { idle: 0, ownIdle: 0, gap: 0 }, gaps: number[] = [];
   while (!sim.over) {
     const before = sim.time;
     sim.step(dt, bot.input(sim));
-    const passed = sim.time - before;
-    // tarea útil: cosechar con talla de depuradora, desdoblar, sembrar o vender
-    const own = !!sim.task || sim.cargo.length > 0 || sim.rafts.some((r) => sim.tasksFor(r).some((k) => k !== 'harvest' || r.size >= C.cycle.depuratorFrom));
-    const any = own || sim.jobs.length > 0;
-    idle = any ? 0 : idle + passed;
+    if (n++ % 240 === 0) bot.rethink();
+    if (sim.drainEvents().some((e) => ['tideWarning', 'tideStart', 'stormWarning', 'closed', 'sampled', 'jobOpen'].includes(e.type))) bot.rethink();
+    const passed = sim.time - before, c = sim.contract;
+    // tarea propia: vender, sembrar, desdoblar, muestra, refuerzo, contrato, mejora o cosecha que ya vale
+    const own = !!sim.task || sim.cargo.length > 0 || (!!sim.offer && !c)
+      || sim.rafts.some((r) => sim.tasksFor(r).some((k) => k !== 'harvest' || r.size >= C.cycle.depuratorFrom || (!!c && sim.fits(r.size))))
+      || (sim.unlocked('upgrades') && (['motor', 'hold', 'raft', 'crane'] as const).some((u) => sim.money >= (sim.upgradeCost(u) ?? Infinity)));
     ownIdle = own ? 0 : ownIdle + passed;
-    if (!any) out.totalIdle += passed;
-    out.worstIdle = Math.max(out.worstIdle, idle);
-    out.worstOwnIdle = Math.max(out.worstOwnIdle, ownIdle);
+    idle = own || sim.jobs.length ? 0 : idle + passed;
+    top.idle = Math.max(top.idle, idle);
+    top.ownIdle = Math.max(top.ownIdle, ownIdle);
     if (sim.task || sim.moored) { if (gap > 0.5) gaps.push(gap); gap = 0; } else gap += passed;
-    out.worstGap = Math.max(out.worstGap, gap);
-    if (++n % 240 === 0) bot.rethink();
+    top.gap = Math.max(top.gap, gap);
   }
-  const water = sim.finalResult - sim.money + sim.debt;
+  const kg = sim.log.reduce((a, l) => a + l.kg, 0) || 1, age = sim.log.reduce((a, l) => a + l.size * l.kg, 0) / kg;
+  const sizes = sim.log.map((l) => l.size), st = sim.stats;
   return {
-    ...out, result: sim.finalResult, sold: sim.stats.soldMoney, jobMoney: sim.stats.jobMoney, water,
-    harvests: sim.stats.harvests, sales: sim.stats.sales, jobs: sim.stats.jobs, tons: sim.stats.soldKg / 1000, cannery: sim.stats.canneryKg / 1000, rafts: sim.rafts.length,
-    meanGap: gaps.reduce((a, b) => a + b, 0) / (gaps.length || 1),
+    result: sim.finalResult, harvests: st.harvests, sales: st.sales, tons: st.soldKg / 1000,
+    age, ageSd: Math.sqrt(sim.log.reduce((a, l) => a + l.kg * (l.size - age) ** 2, 0) / kg), ageRange: Math.max(...sizes) - Math.min(...sizes),
+    canneryShare: st.canneryKg / (st.soldKg || 1), jobShare: st.jobMoney / (st.jobMoney + st.soldMoney || 1),
+    contracts: st.contracts, jobs: st.jobs, jobsOffered: st.jobsOffered, rejected: st.rejected, analysed: st.analysed, samples: st.samples, ropesLost: st.ropesLost, rafts: sim.rafts.length,
+    ...top, meanGap: gaps.reduce((a, b) => a + b, 0) / (gaps.length || 1),
   };
 }
