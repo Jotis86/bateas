@@ -4,7 +4,7 @@ import { PLACES, type Pose } from '../render/scene';
 import type { Look } from '../look';
 import type { Objective } from '../sim/guide';
 import { PORTS, RAFTS, ZONES } from '../sim/places';
-import { DURATION, rankFor, type Sim, type SimEvent, type Task, type TaskKind } from '../sim/sim';
+import { DURATION, rankFor, type Sim, type SimEvent, type Task, type TaskKind, type Upgrade } from '../sim/sim';
 import { eur, months, plain, tons } from './format';
 import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
 import { read, write } from '../store';
@@ -18,6 +18,8 @@ const isTouch = () => document.body.classList.contains('touch');
 /** Lo que dice el botón de acción en cada tarea. */
 const PRESS: Record<TaskKind, string> = { sow: 'Atar', split: 'Cortar', harvest: 'Izar', sample: '', reinforce: 'Atar', collect: 'Sacar' };
 
+const BOUGHT: Record<Upgrade, [string, string]> = { motor: ['Motor nuevo', 'Ruge que da gusto'], hold: ['Bodega grande', 'Ya cabe una batea entera'], raft: ['Batea nueva', 'Enhorabuena, más trabajo'], crane: ['Grúa montada', 'Tu espalda lo agradece'] };
+const isCalm = () => document.body.classList.contains('calm');
 const good = (q: number) => (q > 0.85 ? '¡Clavado!' : q > 0.4 ? 'Pasable' : 'Mal');
 
 export class Hud {
@@ -37,17 +39,18 @@ export class Hud {
       <section class="box" id="top">
         <div id="clock"><span id="month"></span><span id="left"></span></div>
         <div class="bar" id="time"><i></i></div>
-        <div id="money"></div>
+        <div id="money"><span id="cash"></span><b id="gain" aria-hidden="true"></b></div>
         <div id="hold"></div>
         <div class="bar" id="fill"><i></i></div>
       </section>
-      <div id="side"><section class="box" id="goal"><small>Objetivo</small><p id="goaltext"></p></section>
+      <div id="side"><section class="box" id="goal"><small>Objetivo</small><p id="goaltext"></p><span id="goalwhy"></span></section>
       <section class="box" id="alerts" hidden></section></div>
       <section class="box" id="right"><p id="legend"><b class="o"></b>Tu batea <b class="d"></b>Vecina <b class="p"></b>Puerto <i>✕</i>Cerrado</p></section>
       <div id="arrow" hidden><svg viewBox="0 0 40 40" width="44" height="44"><path d="M4 8l32 12L4 32l8-12z" fill="#ffb000" stroke="#0b2b33" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
       <div id="veil"></div>
       <div id="depth"></div>
       <div id="toast" aria-live="polite"></div>
+      <div id="verdict" aria-live="polite"></div>
       <div class="box" id="task" hidden><div id="taskhead"><b id="taskname"></b><span id="tasktip"></span></div><div id="track"></div></div>
       <div class="box" id="prompt" hidden></div>
       <div class="box" id="debug"></div>
@@ -56,6 +59,7 @@ export class Hud {
       <div id="tools"><button id="bpause" type="button" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button id="bhold" type="button" aria-label="Bodega"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg></button></div>
       <button id="leave" type="button" hidden>Dejarlo</button>
       <div id="modal" hidden></div>
+      <div id="stamp" aria-live="polite"></div>
       <div id="say" hidden><div class="box"><i class="face">${OBDULIA}</i><div><b>Obdulia</b><p id="line"></p><small id="next"></small></div></div></div>`;
     hud.querySelectorAll<HTMLElement>('[id]').forEach((e) => (this.$[e.id] = e));
     this.$.right.prepend(this.map.el);
@@ -76,6 +80,8 @@ export class Hud {
     this.drawTask(sim);
     this.map.draw(sim, pose, goal);
 
+    this.countMoney(sim, dt);
+
     // el texto no necesita ir a 60 fps
     this.slow -= dt;
     if (this.slow > 0) return;
@@ -85,10 +91,10 @@ export class Hud {
     $.left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     $.top.classList.toggle('last', sim.timeLeft <= CONFIG.time.finalWarning);
     ($.time.firstElementChild as HTMLElement).style.width = `${(100 * sim.time) / DURATION}%`;
-    $.money.textContent = eur(sim.money - sim.debt);
     $.hold.textContent = `Bodega ${tons(sim.cargoKg)} de ${plain(sim.hold / 1000)}`;
     ($.fill.firstElementChild as HTMLElement).style.width = `${100 * sim.cargoFill}%`;
     $.goaltext.textContent = goal.text;
+    $.goalwhy.textContent = goal.why;
     this.drawAlerts(sim);
     const spot = sim.moored || sim.over ? null : sim.reachable();
     $.prompt.hidden = !spot;
@@ -102,6 +108,58 @@ export class Hud {
       if ($.prompt.innerHTML !== html) $.prompt.innerHTML = html;
     }
     $.debug.textContent = `WASD o flechas: navegar · B: bodega · P: pausa · M: sonido${this.debug ? ` · T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
+  }
+
+  /** El dinero corre hasta su nueva cifra, con lo que entra o sale al lado. */
+  private countMoney(sim: Sim, dt: number) {
+    const now = sim.money - sim.debt, $ = this.$;
+    if (this.purse !== sim) { this.purse = sim; this.cash = this.shown = now; $.gain.textContent = ''; }
+    if (Math.abs(now - this.cash) >= 1) {
+      const d = now - this.cash;
+      this.cash = now;
+      $.gain.textContent = `${d > 0 ? '+' : '−'}${eur(Math.abs(d))}`;
+      $.gain.className = d > 0 ? 'up' : 'down';
+      this.pop($.gain, 1700);
+    }
+    this.shown = Math.abs(now - this.shown) < 1 || isCalm() ? now : this.shown + (now - this.shown) * (1 - Math.exp(-7 * dt));
+    const text = eur(this.shown);
+    if ($.cash.textContent !== text) $.cash.textContent = text;
+  }
+  private purse: Sim | null = null;
+  private cash = 0;
+  private shown = 0;
+
+  /** Enseña un rato algo que entra de golpe; sin movimiento, sólo aparece. */
+  private pop(el: HTMLElement, ms: number) {
+    el.getAnimations().forEach((a) => a.cancel());
+    const still = isCalm();
+    return el.animate([{ opacity: 0, scale: still ? '1' : '.6' }, { opacity: 1, scale: still ? '1' : '1.12', offset: 0.09 }, { opacity: 1, scale: '1', offset: 0.17 }, { opacity: 1, scale: '1', offset: 0.8 }, { opacity: 0, scale: '1' }], { duration: ms, easing: 'ease-out' });
+  }
+  /** Cómo ha salido el último golpe: junto a la tarea, no arriba con los avisos. */
+  private verdict(text: string, ok: boolean) {
+    this.$.verdict.textContent = text;
+    this.$.verdict.className = ok ? 'ok' : 'ko';
+    this.pop(this.$.verdict, 950);
+    if (isCalm()) return;
+    if (ok) this.$.track.animate([{ boxShadow: 'inset 0 0 0 5px #12805a' }, { boxShadow: 'inset 0 0 0 0 #12805a00' }], 320);
+    else this.$.task.animate([{ translate: '0' }, { translate: '-7px' }, { translate: '6px' }, { translate: '-3px' }, { translate: '0' }], 260);
+  }
+  /** Lo gordo: ventas, compras, rechazos. Si llegan varios, de uno en uno. */
+  private stamp(text: string, detail: string, cls: 'good' | 'bad') {
+    this.stamps.push([text, detail, cls]);
+    if (this.stamps.length === 1) this.nextStamp();
+  }
+  private stamps: [string, string, string][] = [];
+  private nextStamp() {
+    const [text, detail, cls] = this.stamps[0], el = this.$.stamp, big = document.createElement('b'), small = document.createElement('span');
+    big.textContent = text;
+    small.textContent = detail;
+    el.replaceChildren(big, small);
+    el.className = cls;
+    const next = () => { this.stamps.shift(); if (this.stamps.length) this.nextStamp(); else this.nextToast(); };
+    this.pop(el, cls === 'bad' ? 2300 : 1500).onfinish = next;
+    const box = this.$.modal.firstElementChild;
+    if (cls === 'bad' && box && !isCalm()) box.animate([{ translate: '0' }, { translate: '-10px' }, { translate: '9px' }, { translate: '-5px' }, { translate: '0' }], 340);
   }
 
   /** Lo que tiene hora: temporal, marea, contrato y carga sospechosa. */
@@ -150,7 +208,7 @@ export class Hud {
         + t.cuts.map((c, i) => `<div class="cut ${t.scores[t.rope * 2 + i] > 0.4 ? 'ok' : 'ko'}" style="left:${c * 100}%"></div>`).join('')
         + `<div class="mark" style="left:${at}%"></div>`;
     } else {
-      tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio · Quedan ${t.left}${sim.pull(t) > 1 ? ` · Subes ${Math.min(t.left, sim.pull(t))} de golpe` : ''} · Navega para irte`;
+      tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio · Quedan ${t.left}${sim.pull(t) > 1 && t.left > 1 ? ` · ×${Math.min(t.left, sim.pull(t))}` : ''} · Navega para irte`;
       html = t.lift ? `<div class="good" style="left:${t.lift.lo * 100}%;width:${(t.lift.hi - t.lift.lo) * 100}%"></div><div class="mark" style="left:${t.lift.t * 100}%"></div>` : '';
     }
     $.taskname.textContent = TASK[t.kind] + (t.rough ? ' con mala mar' : '');
@@ -164,7 +222,7 @@ export class Hud {
     if (b.contains('under') === under) return;
     b.toggle('under', under);
     this.$.veil.getAnimations().forEach((a) => a.cancel());
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.$.veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+    if (!isCalm()) this.$.veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
     const t = sim.task;
     if (!under || !t) return;
     const zone = zoneName(t.job ? t.job.spot : t.raft!.spot), size = t.kind === 'sow' ? 'cría recién atada' : t.raft ? `mejillón de ${months(t.raft.size)}` : 'mejillón de la vecina';
@@ -192,7 +250,7 @@ export class Hud {
       if (show) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%)`;
     };
     for (const p of PLACES) put(`t${p.name}`, p.x, p.y, p.z, 'pl', p.name, 15);
-    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.37, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${zoneName(r.spot)}: ${sim.closed[RAFTS[r.spot].zone] ? '✕ cerrado, ' : ''}${raftState(r)}`, 9);
+    for (const r of sim.rafts) put(`r${r.spot}`, RAFTS[r.spot].x, 0.37, RAFTS[r.spot].z, `lb own${sim.tasksFor(r).length ? ' go' : ''}`, `${sim.closed[RAFTS[r.spot].zone] ? `✕ ${zoneName(r.spot)}: cerrado${r.stage === 'empty' ? '' : `, ${months(r.size)}`}` : `${zoneName(r.spot)}: ${raftState(r)}`}`, 9);
     for (const j of sim.jobs) put(`j${j.id}`, RAFTS[j.spot].x, 0.38, RAFTS[j.spot].z, 'lb', [TASK[j.task], eur(j.pay), VARIANT[j.variant], `${Math.max(0, Math.ceil(j.expires - sim.time))} s`].filter(Boolean).join(' · '), 6);
     PORTS.forEach((p, i) => put(`p${i}`, p.x, 0.5, p.z, 'lb port', `Puerto de ${p.name}${sim.glut(i) > 0.03 ? ` · depuradora saturada −${percent(sim.glut(i))}` : ''}`, 7));
     for (const [id, el] of this.labels) if (!seen.has(id)) { el.remove(); this.labels.delete(id); }
@@ -211,14 +269,29 @@ export class Hud {
     this.$.arrow.style.transform = `translate(${innerWidth / 2 + Math.cos(a) * r}px,${innerHeight * 0.55 + Math.sin(a) * r}px) translate(-50%,-50%) rotate(${a}rad)`;
   }
 
+  /** Avisos de arriba: de uno en uno en pantalla pequeña y de dos en dos en grande; el resto espera turno. */
   toast(text: string, cls = '') {
-    const p = document.createElement('p');
-    p.textContent = text;
-    p.className = cls;
-    this.$.toast.append(p);
-    while (this.$.toast.children.length > 2) this.$.toast.firstElementChild!.remove();
-    setTimeout(() => p.remove(), 2600);
+    if (this.queue.some(([t]) => t === text)) return;
+    this.queue.push([text, cls]);
+    // si se acumulan, lo bueno puede esperar sentado
+    if (this.queue.length > 4) this.queue.splice(Math.max(0, this.queue.findIndex(([, c]) => c !== 'bad')), 1);
+    this.nextToast();
   }
+  private queue: [string, string][] = [];
+  private nextToast() {
+    const room = innerWidth <= 760 || innerHeight <= 520 ? 1 : 2;
+    // primero el sello, luego los detalles
+    while (this.queue.length && !this.stamps.length && this.$.toast.children.length < room) {
+      const [text, cls] = this.queue.shift()!, p = document.createElement('p');
+      p.textContent = text;
+      p.className = cls;
+      this.$.toast.append(p);
+      if (!isCalm()) p.animate([{ opacity: 0, translate: '0 -12px' }, { opacity: 1, translate: '0' }], { duration: 180, easing: 'ease-out' });
+      setTimeout(() => { p.remove(); this.nextToast(); }, this.queue.length ? 1700 : 2600);
+    }
+  }
+  /** Partida nueva: nada de la anterior. */
+  clear() { this.queue = []; this.stamps = this.stamps.slice(0, 1); this.$.toast.replaceChildren(); this.$.stamp.getAnimations().forEach((a) => a.finish()); }
 
   handle(e: SimEvent, sim: Sim) {
     const mine = (zone: number) => sim.rafts.some((r) => RAFTS[r.spot].zone === zone);
@@ -229,25 +302,25 @@ export class Hud {
       case 'closed': return mine(e.zone) ? this.toast(`Cerrado ${ZONES[e.zone].name}`, 'bad') : undefined;
       case 'reopened': return mine(e.zone) ? this.toast(`Reabre ${ZONES[e.zone].name}`, 'good') : undefined;
       case 'sampled': return this.toast(e.bad ? `Muestra mala (${percent(e.chance)}). ${e.zones.length ? `Llegaría a ${e.zones.map((z) => ZONES[z].name).join(', ')}` : 'Pero no llega a tus bateas'}` : `Muestra buena: marea roja al ${percent(e.chance)}`, e.bad && e.zones.length ? 'bad' : 'good');
-      case 'rejected': return this.toast(`Análisis malo: ${tons(e.kg)} a la basura`, 'bad');
+      case 'rejected': return this.stamp('Rechazada', `Análisis malo: ${tons(e.kg)} a la basura`, 'bad');
       case 'analysisOk': return this.toast('Análisis limpio', 'good');
       case 'dumped': return this.toast(`${tons(e.kg)} por la borda`);
       case 'stormWarning': return this.toast('Viene temporal: refuerza las cuerdas', 'bad');
       case 'stormOver': return this.toast(e.lost ? `El temporal soltó ${e.lost} cuerdas${e.saved ? ` y salvaste ${e.saved}` : ''}` : 'Ni una cuerda perdida', e.lost ? 'bad' : 'good');
       case 'offer': return this.toast('La conservera ofrece contrato en puerto');
       case 'signed': return this.toast('Firmado. Ahora hay que cumplir', 'good');
-      case 'contractDone': return this.toast(`Contrato cumplido: prima de ${eur(e.bonus)}`, 'good');
+      case 'contractDone': return this.stamp(`+${eur(e.bonus)}`, 'Contrato cumplido: ahí va la prima', 'good');
       case 'contractLate': return this.toast('Contrato fuera de plazo: adiós prima', 'bad');
-      case 'delivered': return this.toast(`Entregado: ${eur(e.money)}`, 'good');
+      case 'delivered': return this.stamp(`+${eur(e.money)}`, `Entregadas ${tons(e.kg)} al contrato`, 'good');
       case 'thinned': return this.toast('Lo que queda en la batea engordará más', 'good');
-      case 'crew': return this.toast(`Marinero a ${TASK[e.task].toLowerCase()}`, 'good');
-      case 'beat': case 'cut': return this.toast(good(e.quality), e.quality > 0.4 ? 'good' : 'bad');
-      case 'rope': return e.perfect ? this.toast(`¡Arriba! ${tons(e.kg)}`, 'good') : this.toast(`Se te fueron ${tons(e.lost)} al fondo`, 'bad');
+      case 'crew': return this.stamp('Marinero a bordo', `Se esmera al ${TASK[e.task].toLowerCase()}`, 'good');
+      case 'beat': case 'cut': return this.verdict(good(e.quality), e.quality > 0.4);
+      case 'rope': return e.perfect ? this.verdict(e.run > 1 ? `¡Clavado! ${e.run} seguidas` : `¡Clavado! ${tons(e.kg)}`, true) : this.verdict(`Se te van ${plain(Math.round(e.lost / 10) * 10)} kg al fondo`, false);
       case 'holdFull': return this.toast('Bodega llena. Tira para puerto');
-      case 'taskDone': return e.task === 'harvest' || e.task === 'sample' ? undefined : this.toast(`${TASK[e.task]}: ${Math.round(e.score * 100)} % bien hecho`, e.score > 0.5 ? 'good' : 'bad');
-      case 'paid': return this.toast(`Jornal: ${eur(e.money)}`, 'good');
-      case 'sold': return this.toast(`Vendido: ${eur(e.money)}`, 'good');
-      case 'bought': return this.toast({ motor: 'Motor nuevo. Ruge que da gusto', hold: 'Bodega grande. Ya cabe una batea entera', raft: 'Batea nueva. Enhorabuena, más trabajo', crane: 'Grúa montada. Tu espalda lo agradece' }[e.upgrade], 'good');
+      case 'taskDone': return e.task === 'harvest' || e.task === 'sample' || e.job ? undefined : this.toast(`${{ sow: 'Sembrada', split: 'Desdoblada', reinforce: 'Reforzada', collect: 'Cría a bordo' }[e.task]}, al ${Math.round(e.score * 100)} %${e.task === 'sow' ? `. A desdoblar en ${CONFIG.cycle.splitFrom} meses` : ''}`, e.score > 0.5 ? 'good' : 'bad');
+      case 'paid': return this.stamp(`+${eur(e.money)}`, 'Jornal cobrado', 'good');
+      case 'sold': return this.stamp(`+${eur(e.money)}`, `Vendidas ${tons(e.kg)}`, 'good');
+      case 'bought': return this.stamp(...BOUGHT[e.upgrade], 'good');
       case 'bump': return this.toast('¡Ojo a las piedras!', 'bad');
     }
   }
@@ -341,7 +414,7 @@ export class Hud {
   // --- final
 
   endMenu(sim: Sim, look: Look, debugUsed: boolean, rival: string, share: () => void, again: () => void): Menu {
-    this.$.toast.replaceChildren();
+    this.clear();
     const result = sim.finalResult, old = read(RECORD_KEY, 0), record = !debugUsed && result > old, st = sim.stats;
     if (record) write(RECORD_KEY, Math.round(result));
     const water = result - sim.money + sim.debt;

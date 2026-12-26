@@ -176,6 +176,8 @@ export class Sim {
   private luck: SavedRng;
   private events: SimEvent[] = [];
   private wasAction = false;
+  /** Amarre pedido un poco antes de llegar: lo que le queda, s. */
+  private armed = 0;
   private cooldown = 0;
   private warned = false;
   private touching = false;
@@ -409,7 +411,7 @@ export class Sim {
   // --- órdenes (menús)
 
   /** Lo que esté pulsado al volver de un menú no cuenta hasta que se suelte. */
-  ignoreHeld() { this.wasAction = true; }
+  ignoreHeld() { this.wasAction = true; this.armed = 0; }
 
   /** Al dejar una cosecha temprana a medias, lo que queda engorda más. */
   private thin(t: Task | null) {
@@ -605,8 +607,10 @@ export class Sim {
     this.wasAction = input.action;
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.task) this.work(dt, input, pressed);
-    else if (pressed) {
-      const spot = this.reachable();
+    else {
+      if (pressed) this.armed = C.moor.grace;
+      else if (!input.action) this.armed = Math.max(0, this.armed - dt);
+      const spot = this.armed > 0 ? this.reachable() : null;
       if (spot) this.moor(spot);
     }
     this.move(dt, input);
@@ -614,6 +618,7 @@ export class Sim {
 
   private moor(spot: Spot) {
     this.moored = spot;
+    this.armed = 0;
     this.events.push({ type: 'moored', spot });
   }
 

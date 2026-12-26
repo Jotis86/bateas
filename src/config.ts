@@ -106,6 +106,8 @@ export const CONFIG = {
     /** Distancia a la batea y al muelle para poder amarrar. */
     raftReach: 0.3,
     portReach: 0.5,
+    /** Si pulsas un poco antes de llegar, o mantienes pulsado, amarras al alcanzarla. Segundos. */
+    grace: 0.8,
   },
 
   jobs: {

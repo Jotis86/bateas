@@ -148,13 +148,19 @@ export class Sound {
     }
   }
 
-  play(what: 'bell' | 'tide' | 'storm' | 'hit' | 'miss' | 'splash' | 'done' | 'bump' | 'end') {
+  /** `level` sube el tono: racha de aciertos. */
+  play(what: 'bell' | 'tide' | 'storm' | 'hit' | 'miss' | 'splash' | 'done' | 'bump' | 'end' | 'buy' | 'reject' | 'flag', level = 0) {
     if (!this.running) return;
     if (what === 'bell') for (const k of [0, 0.32]) for (const [r, v, l] of [[1, 0.2, 1.8], [2.01, 0.11, 1.2], [2.74, 0.08, 0.8], [4.1, 0.05, 0.4]]) this.tone('sine', 880 * r, k, l, v);
     // bocina de niebla, dos veces
     if (what === 'tide') for (const k of [0, 0.95]) { this.tone('sawtooth', 147, k, 0.8, 0.13, 139, 0.08); this.tone('triangle', 220, k, 0.8, 0.13, 208, 0.08); }
     if (what === 'storm') { this.burst(1400, 0, 0.4, 0.9, 250); this.burst(520, 0.12, 2.8, 2, 80, 0.12); this.burst(300, 0.9, 2.4, 1.6, 60, 0.3); }
-    if (what === 'hit') { this.tone('triangle', 660, 0, 0.12, 0.16); this.tone('triangle', 990, 0.05, 0.14, 0.12); }
+    if (what === 'hit') { const k = 2 ** (Math.min(5, level) / 6); this.tone('triangle', 660 * k, 0, 0.12, 0.16); this.tone('triangle', 990 * k, 0.05, 0.14, 0.12); }
+    // caja registradora: palanca, cajón y campanilla
+    if (what === 'buy') { this.burst(2600, 0, 0.07, 0.5, 900, 0.003); this.burst(900, 0.11, 0.12, 0.6, 200, 0.004); this.tone('sine', 1320, 0.2, 0.7, 0.14); this.tone('sine', 2640, 0.2, 0.4, 0.07); }
+    // tampón y dos notas que bajan
+    if (what === 'reject') { this.burst(420, 0, 0.2, 1.1, 90, 0.004); this.tone('sawtooth', 196, 0.12, 0.28, 0.1, 185); this.tone('sawtooth', 147, 0.42, 0.55, 0.11, 131); }
+    if (what === 'flag') [659, 784, 988, 1319].forEach((f, i) => this.tone('triangle', f, i * 0.08, i === 3 ? 0.7 : 0.2, 0.12));
     if (what === 'miss') this.tone('triangle', 190, 0, 0.2, 0.2, 110);
     if (what === 'splash') this.burst(1900, 0, 0.7, 0.5, 300, 0.03);
     if (what === 'done') [523, 659, 784].forEach((f, i) => this.tone('triangle', f, i * 0.09, 0.3, 0.13));

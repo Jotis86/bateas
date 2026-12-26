@@ -27,7 +27,10 @@ const params = new URLSearchParams(location.search);
 /** Tecla T: sólo en desarrollo o con ?debug en la dirección. */
 const debug = import.meta.env.DEV || params.has('debug');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const STEP = CONFIG.time.step, CAPTION = 6, SEEN_KEY = 'bateas.obdulia';
+const setCalm = () => document.body.classList.toggle('calm', calm.matches);
+setCalm();
+calm.addEventListener('change', setCalm);
+const STEP = CONFIG.time.step, CAPTION = 5.5, SEEN_KEY = 'bateas.obdulia';
 
 /** Lo que Obdulia ya ha explicado: se recuerda entre partidas. */
 const told = new Set<string>(read<string[]>(SEEN_KEY, []));
@@ -304,6 +307,7 @@ function play(next: Sim, against: Reto | null = null) {
   wonNow = [];
   speedIndex = 0;
   hud.setCover(false);
+  hud.clear();
   hud.hush();
   hud.closeMenu();
   view.reset();
@@ -362,6 +366,7 @@ function drain() {
     if (!debugUsed) for (const id of earn(e, sim)) {
       wonNow.push(id);
       hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good');
+      sound.play('flag');
     }
     if (card) hud.toast(`Ficha nueva en el Caderno: ${card.title}`, 'good');
     if (e.type === 'over') {
@@ -377,13 +382,15 @@ function drain() {
 /** A cada suceso, su ruido. */
 function noise(e: SimEvent) {
   switch (e.type) {
-    case 'sold': case 'delivered': case 'paid': return sound.play('bell');
+    case 'sold': case 'delivered': case 'paid': view.cheer(); return sound.play('bell');
     case 'tideWarning': case 'tideStart': return sound.play('tide');
     case 'stormWarning': case 'storm': return sound.play('storm');
     case 'beat': case 'cut': return sound.play(e.quality > 0.4 ? 'hit' : 'miss');
-    case 'rope': return sound.play(e.perfect ? 'hit' : 'splash');
-    case 'bought': case 'contractDone': return sound.play('done');
-    case 'rejected': case 'contractLate': return sound.play('miss');
+    case 'rope': return sound.play(e.perfect ? 'hit' : 'splash', e.run);
+    case 'bought': case 'crew': view.cheer(); return sound.play('buy');
+    case 'contractDone': return sound.play('done');
+    case 'rejected': return sound.play('reject');
+    case 'contractLate': return sound.play('miss');
     case 'bump': return sound.play('bump');
     case 'over': return sound.play('end');
   }
@@ -401,9 +408,7 @@ function explain(e: SimEvent) {
     }
     if (!lines.length) showMenu();
   }
-  if (e.type === 'holdFull') tell('holdFull');
   if (e.type === 'credit') tell('credit');
-  if (e.type === 'taskDone' && e.task === 'sow' && !e.job) tell('sown');
   if (e.type === 'jobOpen') tell('jobs');
   if (e.type === 'offer') tell('contract');
   if (e.type === 'stormWarning') tell('storm');

@@ -6,8 +6,7 @@ import { CONFIG } from '../config';
 export const INTRO = [
   'Esto es una batea: una balsa de madera que flota en la ría. Yo soy Obdulia, y llevo aquí más años que los clavos.',
   'Lo bueno cuelga debajo: cuerdas de hasta 12 metros cubiertas de mejillón. Puede haber 500 en una sola batea.',
-  'Nadie le echa de comer. Se alimenta filtrando el agua, y cada mejillón puede pasar hasta ocho litros por hora.',
-  'De cría a plato van unos 17 meses. Aquí iremos más rápido, que yo no tengo toda la vida.',
+  'Come solo, filtrando el agua. De cría a plato van unos 17 meses; aquí iremos más rápido, que yo no tengo toda la vida.',
 ];
 
 /** Para llamar por su nombre a quien juega, si lo ha dicho. */
@@ -15,14 +14,12 @@ const hey = (name: string) => (name ? `, ${name}` : '');
 
 /** Cada frase recibe el polígono y el nombre; casi ninguna los usa. */
 export const SAY = {
-  start: (zone: string, name: string) => `Te dejo tres bateas${hey(name)}, y las tres son tu problema. Sigue la flecha amarilla hasta ${zone} y pulsa Espacio para amarrar.`,
-  harvest: () => 'Esta ya está gorda: toca cosechar. Mantén Espacio para izar cada cuerda y suelta en lo verde.',
-  holdFull: () => 'No cabe ni un mejillón más. Véndelo en puerto y vuelve a por el resto.',
-  port: () => 'La depuradora lo limpia en agua de mar y lo vende fresco: paga más, pero lo quiere crecido. La conservera paga menos y no es tan señorita.',
-  sow: () => 'La cría se ata a la cuerda con una red fina que se deshace sola en el agua. Pulsa Espacio cuando cada nudo pase por la marca.',
-  collect: () => 'De esos colectores cuelga cría que se ha pegado sola. Sácala a golpe de Espacio: la que saques no la pagas al sembrar.',
-  sown: (_: string, name: string) => `Ahora a crecer${hey(name)}. En un par de meses irá apretada y habrá que desdoblar, no te despistes.`,
-  split: () => 'Van tan apretados que no crecen y acaban soltándose. De una cuerda salen tres: corta justo en las dos marcas.',
+  start: (zone: string, name: string) => `Tres bateas te dejo${hey(name)}, y las tres son tu problema. Sigue la flecha hasta ${zone} y pulsa Espacio para amarrar.`,
+  harvest: () => 'Mantén Espacio para izar y suelta en lo verde.',
+  port: () => 'La depuradora paga más, pero lo quiere crecido. La conservera paga menos y no es tan señorita.',
+  sow: () => 'A atar la cría, con una red que se deshace sola en el agua. Pulsa Espacio cuando cada nudo pase por la marca.',
+  collect: () => 'Cría gratis, que se ha pegado sola. Pulsa Espacio cuando cada una pase por la marca.',
+  split: () => 'Van apretados y no crecen. De una cuerda salen tres: pulsa Espacio justo en las dos marcas.',
   job: () => 'Aquí el mejillón se lo queda ella y tú te llevas el jornal. Cuanto mejor lo hagas, más paga.',
   splitLate: (zone: string) => `En ${zone} la cría sigue sin desdoblar. Crece peor y se va soltando: yo que tú corría.`,
   overripe: (zone: string, name: string) => `Lo de ${zone} lleva demasiado en el agua y se está soltando. Cosecha ya${hey(name)}, que los pulpos no pagan.`,
@@ -44,6 +41,6 @@ export type Line = keyof typeof SAY;
 
 /** Con el dedo no hay teclas: las mismas frases, dichas para pantalla táctil. */
 export function forTouch(text: string): string {
-  return [[/a golpe de Espacio/g, 'a golpe de dedo'], [/Pulsa Espacio cuando/g, 'Toca cuando'], [/pulsa Espacio/g, 'toca el botón'], [/Mantén Espacio/g, 'Mantén el dedo'], [/^Espacio (cuando|en|para)/g, 'Toca $1'],
+  return [[/a golpe de Espacio/g, 'a golpe de dedo'], [/Pulsa Espacio cuando/g, 'Toca cuando'], [/pulsa Espacio justo/g, 'toca justo'], [/pulsa Espacio/g, 'toca el botón'], [/Mantén Espacio/g, 'Mantén el dedo'], [/^Espacio (cuando|en|para)/g, 'Toca $1'],
     [/Con la tecla B puedes/g, 'En la bodega puedes'], [/Navega para irte/g, '']].reduce((s, [a, b]) => s.replace(a as RegExp, b as string), text).replace(/ · $/, '');
 }

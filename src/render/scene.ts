@@ -256,6 +256,13 @@ export class View {
     B.rotation.set(calm ? 0 : 0.02 * Math.sin(t * 1.9), heading, calm ? 0 : 0.012 * Math.sin(t * 2.4), 'YXZ');
   }
 
+  /** Saltito del barco al cobrar o estrenar mejora. */
+  cheer() { this.joy = 1; }
+  private joy = 0;
+  /** Lo cerca que está el sitio al que vas, 0 a 1. */
+  private near = 0;
+  private aimAt = new T.Vector2();
+
   /** Devuelve si se está viendo bajo el agua. */
   render(sim: Sim, pose: Pose, goal: { x: number; z: number }, dt: number, calm: boolean): boolean {
     if (!calm) air.t.value += dt;
@@ -274,6 +281,8 @@ export class View {
     const B = this.boat.group;
     B.position.set(x, calm ? 0 : (0.003 + 0.009 * g) * Math.sin(t * 2.1), z);
     B.rotation.set(calm ? 0 : (0.02 + 0.13 * g) * Math.sin(t * 1.9), heading, calm ? 0 : 0.03 * this.speed + (0.012 + 0.07 * g) * Math.sin(t * 2.4), 'YXZ');
+    this.joy = Math.max(0, this.joy - dt * 1.8);
+    B.scale.setScalar(calm ? 1 : 1 + 0.16 * this.joy * Math.sin((1 - this.joy) * Math.PI * 3));
     this.boat.update(sim, this.speed, t, calm);
     this.wake.update(x, z, heading, this.speed, performance.now() / 1000);
     this.rain.visible = !calm && g > 0.5;
@@ -291,12 +300,18 @@ export class View {
 
     const turn = Math.atan2(Math.sin(heading - this.camHeading), Math.cos(heading - this.camHeading));
     this.camHeading += this.fresh ? turn : turn * (1 - Math.exp(-1.8 * dt));
-    const fx = Math.cos(this.camHeading), fz = -Math.sin(this.camHeading), back = this.camera.aspect < 0.8 ? 2.3 : 1.75;
+    const fx = Math.cos(this.camHeading), fz = -Math.sin(this.camHeading), far = Math.hypot(goal.x - x, goal.z - z);
+    // al llegar se acerca y mira al sitio: se ve dónde amarrar
+    this.near += ((sim.moored || far < 1.3 ? Math.min(1, Math.max(0.35, (1.5 - far) / 0.9)) : 0) - this.near) * (this.fresh ? 1 : 1 - Math.exp(-1.6 * dt));
+    const back = (this.camera.aspect < 0.8 ? 2.3 : 1.75) * (1 - 0.28 * this.near), aim = far < 1.6 ? 0.4 * this.near : 0;
     // si hay monte en medio, la cámara sube
     let lift = 0;
     for (const k of [1, 0.75, 0.5, 0.25]) lift = Math.max(lift, (ground(x - fx * back * k, z - fz * back * k) + 0.22) / k - 0.62 * back);
     this.camLift += (lift - this.camLift) * (this.fresh ? 1 : 1 - Math.exp(-3 * dt));
-    this.look.set(x + fx * 1.15, 0, z + fz * 1.15);
+    const ahead = 1.15 * (1 - 0.35 * this.near);
+    this.aimAt.x += ((goal.x - x) * aim - this.aimAt.x) * (this.fresh ? 1 : 1 - Math.exp(-2.5 * dt));
+    this.aimAt.y += ((goal.z - z) * aim - this.aimAt.y) * (this.fresh ? 1 : 1 - Math.exp(-2.5 * dt));
+    this.look.set(x + fx * ahead + this.aimAt.x, 0, z + fz * ahead + this.aimAt.y);
     this.camera.position.set(x - fx * back, 0.62 * back + Math.max(0, this.camLift), z - fz * back);
     this.camera.lookAt(this.look);
     this.fresh = false;

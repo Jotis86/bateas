@@ -258,3 +258,43 @@ describe('fin de partida', () => {
     expect(go(9)).not.toBe(go(10));
   });
 });
+
+describe('amarre', () => {
+  const r = RAFTS[new Sim(5).rafts[0].spot];
+  /** Rumbo a tu primera batea desde un lado despejado. */
+  const heading = (angle: number) => { const sim = new Sim(5); Object.assign(sim.boat, { x: r.x - 1.1 * Math.cos(angle), z: r.z + 1.1 * Math.sin(angle), heading: angle, vx: Math.cos(angle), vz: -Math.sin(angle) }); return sim; };
+  const sail = (sim: Sim, seconds: number, action: boolean, until = () => false) => { let t = 0; for (; t < seconds - 1e-9 && !until(); t += 1 / 60) sim.step(1 / 60, { throttle: 1, turn: 0, action }); return t; };
+  const clear = [0, 1, 2, 3, 4, 5, 6].map((angle) => { const s = heading(angle); return { angle, reach: sail(s, 3, false, () => !!s.reachable()) }; }).find((q) => q.reach > 0.2 && q.reach < 2)!;
+  const arrive = (early: number, hold: boolean) => {
+    const s = heading(clear.angle);
+    // si aún falta, empieza más atrás en el tiempo: parado y sin pulsar
+    const wait = Math.max(0, clear.reach - early);
+    sail(s, wait, false);
+    sail(s, hold ? 3 : 0.05, true, () => !!s.moored);
+    sail(s, 2, false, () => !!s.moored);
+    return s.moored?.kind;
+  };
+  it('perdona pulsar un poco antes de llegar, o mantener pulsado, pero no mucho antes', () => {
+    expect(arrive(0.3, false)).toBe('raft');
+    expect(arrive(9, true)).toBe('raft');
+    const far = heading(clear.angle), kept = C.moor.grace;
+    Object.assign(far.boat, { vx: 0, vz: 0 });
+    far.step(1 / 60, { throttle: 0, turn: 0, action: true });
+    for (let t = 0; t < kept + 0.1; t += 1 / 60) far.step(1 / 60, { throttle: 0, turn: 0, action: false });
+    sail(far, 3, false);
+    expect(far.moored).toBeNull();
+  });
+});
+describe('objetivo', () => {
+  it('siempre dice qué hacer y por qué, durante una campaña entera', () => {
+    const sim = new Sim(12);
+    for (let i = 0; i < 700 && !sim.over; i++) {
+      const o = objective(sim);
+      expect(o.text.length).toBeGreaterThan(5);
+      expect(o.text.length).toBeLessThan(44);
+      expect(o.why.length).toBeGreaterThan(5);
+      expect(o.why.length).toBeLessThan(52);
+      for (let k = 0; k < 60; k++) sim.step(1 / 60, { throttle: 0, turn: 0, action: false });
+    }
+  });
+});
