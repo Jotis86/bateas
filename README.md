@@ -8,18 +8,6 @@ Tres bateas, un barco y dieciocho meses en la ría de Vigo. Juego 3D de navegado
 | :-: | :-: |
 | ![Navegar](docs/capturas/navegar.jpg) | ![Cosechar](docs/capturas/cosechar.jpg) |
 
-| Tu barco | En el móvil | Tarjeta para compartir |
-| :-: | :-: | :-: |
-| ![Tu barco](docs/capturas/tu-barco.jpg) | ![En el móvil](docs/capturas/movil.jpg) | ![Tarjeta](docs/capturas/tarjeta.jpg) |
-
-| Marea roja | Temporal |
-| :-: | :-: |
-| ![Marea roja](docs/capturas/marea-roja.jpg) | ![Temporal](docs/capturas/temporal.jpg) |
-
-| Final de campaña | Las banderas |
-| :-: | :-: |
-| ![Final](docs/capturas/final.jpg) | ![Banderas](docs/capturas/banderas.jpg) |
-
 ![El año en la ría: verano, San Xoán, verbena, ardora, orballo y Navidad](docs/capturas/ria-viva.jpg)
 
 > **Datos inventados.** Mareas rojas, cierres, precios y contratos son del juego. No sirve para saber si una zona está abierta. Lo que sí es real está en el Caderno, con su fuente.
