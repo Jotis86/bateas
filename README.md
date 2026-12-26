@@ -12,6 +12,10 @@ Tres bateas, un barco y dieciocho meses en la ría de Vigo. Juego 3D de navegado
 | :-: | :-: | :-: |
 | ![Tu barco](docs/capturas/tu-barco.jpg) | ![En el móvil](docs/capturas/movil.jpg) | ![Tarjeta](docs/capturas/tarjeta.jpg) |
 
+| Final de campaña | Las banderas |
+| :-: | :-: |
+| ![Final](docs/capturas/final.jpg) | ![Banderas](docs/capturas/banderas.jpg) |
+
 > **Datos inventados.** Mareas rojas, cierres, precios y contratos son del juego. No sirve para saber si una zona está abierta. Lo que sí es real está en el Caderno, con su fuente.
 
 ## Cómo se juega
@@ -24,10 +28,11 @@ Siembra, desdobla, cosecha y vende. Obdulia te lo va contando, y siempre hay un 
 | Amarrar y trabajar | Espacio | Botón amarillo; en las tareas, toca donde quieras |
 | Bodega | B | Botón de la caja |
 | Pausa | P | Botón de pausa |
-| Sonido | M, o en la pausa | En la pausa |
+| Sonido, texto y movimiento | M para callar; el resto, en Opciones | En Opciones |
 | Menús | Flechas y Espacio, números o ratón | Toca |
 
 - El reloj se para en puerto, al amarrar y mientras habla Obdulia.
+- Hay 41 banderas para el barco: las de las comunidades, Ceuta y Melilla, y veinte frikis. Diez se ganan jugando.
 - La campaña se guarda sola en el navegador donde juegas. Si sales a media tarea, vuelves a justo antes de empezarla.
 - **Reto:** desde Compartir sale un enlace para jugar la misma campaña, con los mismos precios, mareas, temporales y encargos de vecinas, navegues por donde navegues. No hay servidor, así que nadie certifica el resultado: es entre amigos.
 
@@ -65,7 +70,7 @@ Está preparado, pero **no publicado**. `vercel.json` lleva la compilación y la
 
 - `src/sim`: las reglas, sin pantalla ni 3D. Con la misma semilla y las mismas órdenes sale siempre lo mismo.
 - `src/render`: la ría, el barco y la escena submarina, con Three.js.
-- `src/ui`: paneles, menús, textos, Caderno y tarjetas.
+- `src/ui`: paneles, menús, textos, Caderno, final y tarjetas. Las banderas frikis se dibujan en `src/flagart.ts`.
 - `src/config.ts`: todos los números de equilibrio.
 - `src/version.ts`: versión de las reglas. Si cambian, hay que subirla para que los retos y guardados antiguos avisen; un test lo recuerda.
 - `docs`: [fuentes](docs/fuentes.md), [números de equilibrio](docs/numeros.md) y [pendientes](docs/pulido.md).

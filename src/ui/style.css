@@ -255,3 +255,6 @@ a{color:#0a5f68}
 #modal.boatpage .opts{grid-template-columns:repeat(4,auto);position:static;margin:0;padding:2px 0 0;gap:5px}
 .touch .boatpage .opts button{min-height:42px;padding:5px 8px 3px;justify-content:center;font-size:calc(14px*var(--z))}
 }
+
+/* portátil bajito: el formulario del barco, entero */
+@media(min-width:761px) and (min-height:521px) and (max-height:860px){.strip{grid-template-rows:repeat(2,38px)}.boatform{gap:8px 14px}.swatches button{height:32px}.boatform input,.boatform select{height:40px}#modal.boatpage>div{padding:18px 24px 14px;gap:10px}}

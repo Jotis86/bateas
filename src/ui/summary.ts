@@ -19,7 +19,7 @@ const TELL: Record<Note['kind'], (n: Note) => string> = {
   lateSplit: (n) => `No desdoblar a tiempo en ${n.place}`,
   goodPrice: (n) => `Vender en ${n.place} cuando mejor pagaban`,
   badPrice: (n) => `Vender en ${n.place} cuando peor pagaban`,
-  raft: (n) => n.money > 0 ? `Comprar la batea de ${n.place}` : `Comprar la batea de ${n.place}: no dio tiempo a pagarla`,
+  raft: (n) => n.money > 0 ? `Comprar la batea de ${n.place}` : `Comprar la batea de ${n.place}: no llegó a pagarse`,
 };
 export const tellNote = (n: Note) => `${TELL[n.kind](n)} (mes ${n.month + 1})`;
 

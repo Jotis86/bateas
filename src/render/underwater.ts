@@ -299,7 +299,7 @@ export class Underwater {
     this.slide += (0 - this.slide) * (calm ? 1 : 1 - Math.exp(-7 * dt));
     this.heroes.forEach((h, i) => {
       h.position.set(i * 1.5 - (twin ? 0.75 : 0) + this.slide * 7, this.lift, 9.4);
-      h.rotation.z = calm ? 0 : 0.012 * Math.sin(now * 0.9 + i) + this.slide * 0.12;
+      h.rotation.z = calm ? 0 : (t.rough ? 0.06 * Math.sin(now * 2.1 + i) : 0.012 * Math.sin(now * 0.9 + i)) + this.slide * 0.12;
     });
 
     const { o } = this;
@@ -320,6 +320,8 @@ export class Underwater {
     const sway = calm ? 0 : 0.35 * Math.sin(now * 0.25), close = this.camera.aspect < 0.8 ? 5 : 0;
     this.camera.position.set(-3.4 + sway, -5.4 + (calm ? 0 : 0.12 * Math.sin(now * 0.7)), 17.6 + close);
     this.camera.lookAt(0.2, -4.7, 8);
+    // con mala mar baila también lo que ves, no sólo las marcas
+    if (t.rough && !calm) { this.camera.rotateZ(0.05 * Math.sin(now * 1.9)); this.camera.position.y += 0.3 * Math.sin(now * 2.3); }
     renderer.render(this.scene, this.camera);
   }
 

@@ -36,6 +36,10 @@ En segundos: media / peor caso de las 300 partidas.
 - **Sin tarea propia:** sólo quedan jornales.
 - **Entre tareas:** desde que acabas una hasta que empiezas otra, navegación incluida.
 
+## Duración de las tareas
+
+Doce partidas del mixto sin fallos: cada tarea dura entre 2 y 3,6 segundos, y todas juntas son el 25 % de la campaña. El resto es navegar y decidir. Sembrar pasó de 8 nudos a 6 y desdoblar, de 3 cuerdas a 2; tras dos tirones clavados seguidos sube una cuerda más.
+
 ## Rangos
 
 De 100 partidas del mixto, la peor da 36.174 €, la del medio 55.957 € y la mejor 71.621 €. El rango más alto pide 65.000 €: antes pedía 85.000 € y no lo alcanzaba nadie.

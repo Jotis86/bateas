@@ -1,36 +1,37 @@
-# Pulido pendiente
+# Pendiente para una versión 2
 
-Flojo pero no urgente, para la ronda final. 
+El pulido de diciembre de 2026 arregló lo que se notaba jugando: contratos con peso, muestra, marinero y grúa que compensan, encargos iguales en los retos, rangos alcanzables, avisos que hacen cola, etiquetas cortas, mala mar visible bajo el agua y el precio de cosechar pronto a la vista. Queda esto.
 
-## Reglas y equilibrio
+## Reglas
 
-- **Estrategia sencilla casi tan buena.** En 1.000 semillas nuevas el mixto gana a «a los 8 con avisos» por 875 € (± 477), un 2 %. Los contratos podrían pesar más.
-- **La muestra casi no se usa.** El mixto toma una cada dos partidas. Los avisos altos o bajos ya deciden solos; sólo compensa con dudas y mejillón en juego.
-- **Grúa y marinero, justos.** La grúa da unos cientos de euros por campaña. El marinero sólo compensa a manos torpes.
-- **Tirar por la borda.** Los bots casi nunca lo hacen: suelen llevar un solo lote. Mirar si las personas lo usan.
-- **Cosechar todo a los 5 meses** es, con diferencia, lo peor. Bien como lección, pero puede hundir a quien empieza sin que entienda por qué.
-- **Dos ventas de golpe.** No se puede vender media bodega; con la depuradora saturada tendría sentido.
-- **Rangos finales sin reajustar.** Son los de la 2A, cuando se ganaba más; comprobar que el más alto se puede alcanzar.
+- **Vender media bodega.** Ahora se vende todo lo que acepta el comprador. Con la depuradora saturada tendría sentido repartir.
+- **Tirar por la borda.** Los bots casi nunca lo hacen porque suelen llevar un solo lote. Falta ver si las personas lo usan.
+- **La muestra es un seguro.** Compensa de media, pero en casi la mitad de las partidas no se recupera lo que cuesta.
 
-## Interfaz
+## Final de campaña
 
-- Los avisos emergentes se amontonan cuando coinciden contrato, temporal y marea.
-- Las etiquetas de tus bateas se hacen largas cuando el polígono está cerrado.
-- En mala mar las marcas se mueven; el mar ya va revuelto, pero bajo el agua no se nota.
+- **Mejor y peor decisión** son cuentas aproximadas. No miran lo que habría pasado de otra manera: por ejemplo, no puntúan escapar a tiempo de un cierre, ni el motor o la bodega.
+
+## Sonido
+
+- No hay música, sólo efectos y ambiente. Si se añade, necesita su propio volumen.
 
 ## Técnica
 
-- El paquete pasa de 500 kB sin comprimir (204 kB comprimido); casi todo es Three.js.
-- El piloto del navegador a ×8 gana menos que los bots en consola, porque decide menos veces por segundo. Sirve para comprobar que todo funciona, no para medir equilibrio.
+- Casi todo el peso del paquete es Three.js.
+- El piloto del navegador gana menos que los bots en consola, porque decide menos veces por segundo. Sirve para comprobar que todo funciona, no para medir equilibrio.
+
+## Banderas
+
+- Falta encontrar la norma que fija las proporciones de quince de ellas: ver [fuentes](fuentes.md).
 
 ## Sin probar en aparato de verdad
 
-- iPhone (Safari) y Android reales: tacto, zonas seguras, teclado al escribir el nombre, temperatura y fps.
-- El menú nativo de compartir: sólo existe en páginas https, así que hay que mirarlo ya publicado.
-- El sonido está medido (suena, no satura, se recuerda), pero nadie lo ha escuchado con oído crítico.
-- Safari y Firefox de escritorio.
+- iPhone y Android reales: tacto, zonas seguras, teclado al escribir el nombre, temperatura y fps. WebKit y Firefox se han probado con Playwright, que no sustituye a un iPhone.
+- El menú nativo de compartir: sólo existe en páginas https.
+- El sonido, con oído crítico.
+- Lector de pantalla, y gente que no conozca el juego.
 
 ## Retos
 
 - El resultado que viaja en el enlace no se puede certificar sin servidor.
-- Los encargos con prisa dependen de dónde esté el barco: la semilla fija precios, mareas, temporales y ofertas, pero los encargos de vecinas pueden variar.

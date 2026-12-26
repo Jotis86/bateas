@@ -34,6 +34,7 @@ export type Page = 'main' | 'upgrades' | 'crew';
 export function raftState(r: Raft): string {
   if (r.stage === 'empty') return 'vacía';
   const m = months(r.size);
+  if (r.size < 1) return 'recién sembrada';
   if (r.stage === 'cria') return r.age < C.cycle.splitFrom ? `cría de ${m}` : r.age < C.cycle.splitLate ? `${m}, toca desdoblar` : `${m}, sin desdoblar`;
   if (r.size >= C.cycle.bestTo) return `${m}, se desprende`;
   if (r.size >= C.cycle.bestFrom) return `${m}, en su punto`;
@@ -56,8 +57,8 @@ export function raftMenu(sim: Sim, r: Raft): Menu {
       const kg = Math.min(sim.hold - sim.cargoKg, r.ropes * ropeKg(r.size) * r.stock * sim.craneGain);
       detail = sim.holdFull ? 'Bodega llena: vende antes' : `Caben ${tons(kg)}, unos ${eur(kg * bestPrice(r.size))}`;
       if (sim.contract && sim.fits(r.size)) detail += '. Vale para el contrato';
-      if (r.size < C.cycle.depuratorFrom) detail += '. Si dejas cuerdas, engordan más';
-      else if (r.size < C.cycle.bestFrom) detail += `. A los ${C.cycle.bestFrom} meses valdrá más`;
+      // lo que cuesta la impaciencia, en euros y a la vista
+      if (r.size < C.cycle.bestFrom) detail += `. La batea vale ahora ${eur(sim.raftValue(r))}; a los ${C.cycle.bestFrom} meses, ${eur(sim.raftValue(r, C.cycle.bestFrom))}`;
     }
     if (k === 'collect') detail = `Ahorra hasta ${eur(C.raft.seedCost * C.collect.sowings)} al sembrar`;
     if (k === 'sample') detail = `${eur(C.sample.cost)}. Ahora dan un ${percent(sim.tideChance)}: sabrás si va en serio y hasta dónde llega. Si cierran, los tuyos reabren antes`;

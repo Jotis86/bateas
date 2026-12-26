@@ -73,8 +73,8 @@ export class Boat {
     old.dispose();
     this.paint();
     // la letra puede no haber cargado todavía
-    void document.fonts?.load('800 60px Overpass').then(() => { if (this.look === look) this.paint(); });
-    void loadFlag(look.flag).then(() => { if (this.look === look) this.paint(); });
+    void document.fonts?.load('800 60px Overpass').then(() => { if (this.look === look) this.paint(); }, () => {});
+    void loadFlag(look.flag).then(() => { if (this.look === look) this.paint(); }, () => {});
   }
 
   private paint() {
