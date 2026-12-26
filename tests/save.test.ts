@@ -101,9 +101,9 @@ it('la versión de las reglas corresponde a las reglas', () => {
   const r = play(4242, 'mixto');
   expect({ rules: RULES, config: checksum(JSON.stringify({ ...CONFIG, debug: 0 })), game: r.result.toFixed(2) }).toMatchInlineSnapshot(`
     {
-      "config": 1126724118,
-      "game": "58424.19",
-      "rules": 1,
+      "config": 37851704,
+      "game": "65601.60",
+      "rules": 2,
     }
   `);
 });

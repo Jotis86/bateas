@@ -1,8 +1,11 @@
 import { CONFIG } from '../config';
 import { BOUNDS, shore, shoreNormal } from './coast';
-import { OPEN_SEA, exposure, front, schedule, type Storm, type Tide } from './events';
-import { PORTS, RAFTS, ZONES, pushOut, raftDistance, type PortDef } from './places';
-import { between, makeRng, type Rng, type SavedRng } from './rng';
+import { OPEN_SEA, chores, edge, exposure, front, schedule, type Job, type JobKind, type Storm, type Tide, type Variant } from './events';
+import { OWN_SPOTS, OWN_ZONES, PORTS, RAFTS, ZONES, pushOut, raftDistance, type PortDef } from './places';
+import { between, makeRng, type SavedRng } from './rng';
+
+export type { Job, JobKind, Variant } from './events';
+export { OWN_SPOTS } from './places';
 
 // Reglas del juego. Nada de Three.js ni DOM: la usan igual el juego, los tests y los bots.
 
@@ -15,11 +18,8 @@ export interface Input {
   action: boolean;
 }
 
-/** Las que piden las vecinas; el resto son sólo tuyas. */
-export type JobKind = 'sow' | 'split' | 'harvest';
 export type TaskKind = JobKind | 'sample' | 'reinforce' | 'collect';
 export type CrewTask = JobKind | 'reinforce';
-export type Variant = 'normal' | 'rush' | 'heavy' | 'rough';
 export type Buyer = 'depurator' | 'cannery';
 export type Upgrade = 'motor' | 'hold' | 'raft' | 'crane';
 
@@ -40,7 +40,6 @@ export interface Raft {
   collector?: { rounds: number; ready: number };
   warned: boolean;
 }
-export interface Job { id: number; spot: number; task: JobKind; variant: Variant; pay: number; expires: number }
 export interface Contract { port: number; kg: number; delivered: number; bonus: number; /** Último instante para entregar. */ until: number }
 export interface Port { def: PortDef; factor: Record<Buyer, number>; /** Kilos que la depuradora aún tiene de ti. */ served: number }
 export interface Lot {
@@ -56,7 +55,7 @@ export interface Lift { t: number; lo: number; hi: number; /** Centro y ancho de
 interface TaskBase { score: number; job: Job | null; raft: Raft | null; /** Mala mar: las marcas bailan. */ rough: boolean }
 export interface SowTask extends TaskBase { kind: 'sow' | 'reinforce' | 'collect'; t: number; beats: number[]; hits: (number | null)[] }
 export interface SplitTask extends TaskBase { kind: 'split'; t: number; /** Posición de la cuchilla, 0 a 1. */ at: number; rope: number; cuts: number[]; scores: number[] }
-export interface HarvestTask extends TaskBase { kind: 'harvest'; lift: Lift | null; streak: number; left: number; scores: number[] }
+export interface HarvestTask extends TaskBase { kind: 'harvest'; lift: Lift | null; streak: number; /** Clavadas seguidas. */ run: number; left: number; scores: number[] }
 export interface SampleTask extends TaskBase { kind: 'sample'; t: number }
 export type Task = SowTask | SplitTask | HarvestTask | SampleTask;
 
@@ -69,7 +68,7 @@ export type SimEvent =
   | { type: 'month'; month: number }
   | { type: 'beat'; quality: number }
   | { type: 'cut'; quality: number }
-  | { type: 'rope'; kg: number; lost: number; perfect: boolean; job: boolean }
+  | { type: 'rope'; kg: number; lost: number; perfect: boolean; job: boolean; ropes: number; run: number }
   | { type: 'holdFull' }
   | { type: 'taskDone'; task: TaskKind; score: number; job: boolean; raft: number }
   | { type: 'paid'; money: number }
@@ -83,7 +82,7 @@ export type SimEvent =
   | { type: 'falseAlarm' }
   | { type: 'closed'; zone: number }
   | { type: 'reopened'; zone: number }
-  | { type: 'sampled'; bad: boolean; chance: number }
+  | { type: 'sampled'; bad: boolean; chance: number; /** Tus polígonos que cerraría si llega. */ zones: number[] }
   | { type: 'rejected'; kg: number; money: number }
   | { type: 'analysisOk' }
   | { type: 'dumped'; kg: number }
@@ -105,7 +104,6 @@ export type SimEvent =
 const C = CONFIG;
 export const DURATION = C.time.months * C.time.secondsPerMonth;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const pickIn = (rng: Rng, [a, b]: readonly [number, number]) => between(rng, a, b);
 const mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
 /** 1 si aciertas, 0 si te vas de `miss`, y lineal entre medias. */
 const quality = (error: number, perfect: number, miss: number) => clamp(1 - (error - perfect) / (miss - perfect), 0, 1);
@@ -134,26 +132,11 @@ export function rankFor(money: number): string {
   return name;
 }
 
-const zoneNamed = (n: string) => ZONES.findIndex((z) => z.name === n);
-/** Tus bateas, por orden: lista, vacía, a media cría y las tres que se pueden comprar. */
-const OWN_ZONES = ['Cangas D', 'Redondela A', 'Cangas H', 'Cangas E', 'Cangas G', 'Redondela B'].map(zoneNamed);
-
-/** Batea con amarre más cercana a un punto, para que las tuyas queden a mano desde Vigo. */
-function handySpot(zone: number): number {
-  let best = -1, m = Infinity;
-  RAFTS.forEach((r, i) => {
-    const d = Math.hypot(r.x - PORTS[0].x, r.z - PORTS[0].z);
-    if (r.zone === zone && r.berth && d < m) { m = d; best = i; }
-  });
-  return best;
-}
-export const OWN_SPOTS = OWN_ZONES.map(handySpot);
-
 /** Lo que se guarda tal cual. */
 const PLAIN = ['seed', 'time', 'month', 'over', 'money', 'debt', 'rafts', 'jobs', 'cargo', 'moored', 'motor', 'bigHold', 'boat', 'stats', 'tides', 'storms', 'offer', 'contract', 'crane', 'crew', 'closed', 'log', 'sampled', 'freeSeed'] as const;
 export type SimState = Pick<Sim, (typeof PLAIN)[number]> & {
   learned: JobKind[]; passed: boolean; ports: Omit<Port, 'def'>[]; random: number[]; events: SimEvent[];
-  hidden: [number, boolean, number, boolean, boolean, number, number];
+  hidden: [number, boolean, number, boolean, boolean, number];
 };
 
 export class Sim {
@@ -190,24 +173,24 @@ export class Sim {
 
   private rng: SavedRng;
   private prices: SavedRng;
-  private chores: SavedRng;
   private luck: SavedRng;
   private events: SimEvent[] = [];
   private wasAction = false;
   private cooldown = 0;
   private warned = false;
   private touching = false;
+  /** Encargos de la campaña y por cuál va. */
+  readonly chores: Job[];
   private nextJob = 0;
-  private jobId = 1;
 
   constructor(seed: number) {
     this.seed = seed;
     // un azar por asunto: dos estrategias con la misma semilla viven los mismos meses
     this.rng = makeRng(seed);
     this.prices = makeRng(seed ^ 0x51f15e);
-    this.chores = makeRng(seed ^ 0x2c9277);
     this.luck = makeRng(seed ^ 0x7a3d11);
     ({ tides: this.tides, storms: this.storms } = schedule(makeRng(seed ^ 0x1b873593), DURATION));
+    this.chores = chores(makeRng(seed ^ 0x2c9277), DURATION, this.tides);
     const raft = (spot: number, size: number): Raft => ({
       spot, age: size, size, stock: size ? 1 : 0, ropes: size ? C.raft.ropes : 0, reinforced: 0, warned: false,
       stage: !size ? 'empty' : size < C.cycle.splitFrom ? 'cria' : 'engorde',
@@ -235,8 +218,8 @@ export class Sim {
     return JSON.parse(JSON.stringify({
       ...s, learned: [...this.learned], passed: this.passed === this.cargo,
       ports: this.ports.map(({ factor, served }) => ({ factor, served })),
-      random: [this.rng.state, this.prices.state, this.chores.state, this.luck.state],
-      hidden: [this.belief, this.wasAction, this.cooldown, this.warned, this.touching, this.nextJob, this.jobId], events: this.events,
+      random: [this.rng.state, this.prices.state, this.luck.state],
+      hidden: [this.belief, this.wasAction, this.cooldown, this.warned, this.touching, this.nextJob], events: this.events,
     })) as SimState;
   }
 
@@ -247,8 +230,8 @@ export class Sim {
     sim.learned = new Set(s.learned);
     sim.passed = s.passed ? sim.cargo : null;
     s.ports.forEach((p, i) => Object.assign(sim.ports[i], p));
-    [sim.rng.state, sim.prices.state, sim.chores.state, sim.luck.state] = s.random;
-    [sim.belief, sim.wasAction, sim.cooldown, sim.warned, sim.touching, sim.nextJob, sim.jobId] = s.hidden;
+    [sim.rng.state, sim.prices.state, sim.luck.state] = s.random;
+    [sim.belief, sim.wasAction, sim.cooldown, sim.warned, sim.touching, sim.nextJob] = s.hidden;
     sim.events = s.events;
     return sim;
   }
@@ -312,7 +295,7 @@ export class Sim {
     const t = this.tide;
     if (!t) return 0;
     if (this.closed[zone]) return 1;
-    if (this.time < t.start) return this.belief * exposure(zone);
+    if (this.time < t.start) return this.belief * (this.sampled ? (t.reach >= edge(zone) ? 1 : 0) : exposure(zone));
     if (this.receding || !t.real || (t.closes[zone] && this.time >= t.closes[zone]!.from)) return 0;
     return exposure(zone, front(t, this.time));
   }
@@ -464,13 +447,13 @@ export class Sim {
     if (kind === 'reinforce') this.pay(C.storm.reinforceCost);
     const base: TaskBase = { score: 0, job, raft, rough: this.stormy || job?.variant === 'rough' };
     if (kind === 'sow' || kind === 'reinforce' || kind === 'collect') {
-      const n = { sow: C.sow, reinforce: C.storm, collect: C.collect }[kind].beats;
+      const n = { sow: C.sow, reinforce: C.storm, collect: C.collect }[kind].beats - this.spared(kind, job);
       const beats = Array.from({ length: n }, (_, i) => C.sow.lead + i * C.sow.interval + (base.rough && i ? between(this.rng, -1, 1) * C.rough.beat : 0));
       this.task = { ...base, kind, t: 0, beats, hits: beats.map(() => null) };
     }
     else if (kind === 'sample') this.task = { ...base, kind, t: 0 };
-    else if (kind === 'split') this.task = { ...base, kind, t: -C.split.pause, at: 0, rope: 0, cuts: [], scores: [] };
-    else this.task = { ...base, kind, lift: null, streak: 0, left: job ? C.jobs.ropes : raft!.ropes, scores: [] };
+    else if (kind === 'split') this.task = { ...base, kind, t: -C.split.pause, at: 0, rope: this.spared(kind, job), cuts: [], scores: [] };
+    else this.task = { ...base, kind, lift: null, streak: 0, run: 0, left: job ? C.jobs.ropes : raft!.ropes, scores: [] };
     this.cooldown = 0;
     this.wasAction = true;
     return true;
@@ -543,6 +526,12 @@ export class Sim {
     this.events.push({ type: 'crew', task });
     return true;
   }
+  /** Golpes que se ahorra una tarea tuya porque los da el marinero. */
+  private spared(task: 'sow' | 'split' | 'reinforce' | 'collect', job: Job | null) { return !job && task !== 'collect' && this.crew ? C.upgrades.crew[task] : 0; }
+  /** Kilos de más que saca la grúa de cada cuerda tuya. */
+  get craneGain() { return this.crane ? 1 + C.upgrades.crane.gain : 1; }
+  /** Cuerdas que subirá el próximo tirón. */
+  pull(t: HarvestTask) { return 1 + (t.run >= C.lift.combo ? 1 : 0) + (t.raft && this.crane ? C.upgrades.crane.ropes - 1 : 0) + (t.raft && this.crew ? C.upgrades.crew.ropes : 0); }
   /** Cuánto ensancha los aciertos el marinero en esta tarea. */
   ease(task: TaskKind, job: Job | null) { return !job && this.crew === task ? C.upgrades.crew.ease : 1; }
 
@@ -676,7 +665,12 @@ export class Sim {
     }
     const busy = this.task?.job?.id;
     this.jobs = this.jobs.filter((j) => j.expires > this.time || j.id === busy);
-    if (this.unlocked('jobs') && !this.jobs.length && this.time >= this.nextJob && this.timeLeft > 30) this.addJob();
+    for (let j; (j = this.chores[this.nextJob]) && j.opens <= this.time; this.nextJob++) {
+      if (j.expires <= this.time) continue;
+      this.jobs.push(j);
+      this.stats.jobsOffered++;
+      this.events.push({ type: 'jobOpen', variant: j.variant });
+    }
   }
 
   private rollOffer() {
@@ -744,6 +738,7 @@ export class Sim {
     r.size += months * (late ? y.lateGrowth : 1);
     if (late) r.stock *= Math.exp(-y.lateLossPerMonth * months);
     if (r.size >= y.bestTo) r.stock *= Math.exp(-y.overripeLossPerMonth * months);
+    if (r.size >= y.depuratorFrom && this.closed[RAFTS[r.spot].zone]) r.stock *= Math.exp(-y.shutLossPerMonth * months);
     if (!r.warned && (late || r.size >= y.bestTo)) {
       r.warned = true;
       this.events.push({ type: r.size >= y.bestTo ? 'overripe' : 'splitLate', raft: index });
@@ -753,24 +748,6 @@ export class Sim {
   private rollPrices() {
     const roll = () => between(this.prices, C.market.factorMin, C.market.factorMax);
     for (const p of this.ports) p.factor = { depurator: roll(), cannery: roll() };
-  }
-
-  // --- encargos de vecinas
-
-  private addJob() {
-    const J = C.jobs, rng = this.chores, kinds: JobKind[] = ['sow', 'split', 'harvest'], variants: Variant[] = ['normal', 'rush', 'heavy', 'rough'];
-    const task = kinds[Math.floor(rng() * 3)];
-    let variant = variants[Math.floor(rng() * 4)];
-    if (variant === 'heavy' && task !== 'harvest') variant = 'rough';
-    const u = rng(), wait = pickIn(rng, J.every);
-    const free = RAFTS.map((_, i) => i).filter((i) => RAFTS[i].berth && !OWN_SPOTS.includes(i) && !(task === 'harvest' && this.closed[RAFTS[i].zone])
-      && (variant !== 'rush' || Math.hypot(RAFTS[i].x - this.boat.x, RAFTS[i].z - this.boat.z) < J.rushRange));
-    this.nextJob = this.time + wait;
-    if (!free.length) return;
-    const pay = Math.round((J.pay[task] * J.extra[variant]) / 50) * 50;
-    this.jobs.push({ id: this.jobId++, spot: free[Math.floor(u * free.length)], task, variant, pay, expires: this.time + (variant === 'rush' ? J.rushLife : J.life) });
-    this.stats.jobsOffered++;
-    this.events.push({ type: 'jobOpen', variant });
   }
 
   // --- tareas
@@ -789,10 +766,16 @@ export class Sim {
     const now = this.tide;
     if (now && this.time < now.start) {
       // acierta casi siempre: actualiza la probabilidad como toca (Bayes)
-      const a = C.sample.accuracy, bad = this.luck() < a ? now.real : !now.real, p = this.belief;
+      const a = C.sample.accuracy, bad = now.honest === now.real, p = this.belief;
       this.belief = bad ? (p * a) / (p * a + (1 - p) * (1 - a)) : (p * (1 - a)) / (p * (1 - a) + (1 - p) * a);
       this.sampled = true;
-      this.events.push({ type: 'sampled', bad, chance: this.belief });
+      // con tus análisis en marcha, tus polígonos reabren antes
+      for (const z of new Set(this.rafts.map((r) => RAFTS[r.spot].zone))) {
+        const c = now.closes[z];
+        if (c) c.to = Math.max(c.from + (c.to - c.from) * C.sample.faster, c.clear);
+      }
+      now.end = Math.max(now.start, ...now.closes.map((c) => c?.to ?? 0));
+      this.events.push({ type: 'sampled', bad, chance: this.belief, zones: [...new Set(this.rafts.map((r) => RAFTS[r.spot].zone))].filter((z) => now.reach >= edge(z)) });
     }
     this.stats.samples++;
     t.score = 1;
@@ -890,10 +873,12 @@ export class Sim {
     this.cooldown = L.cooldown;
     const error = Math.max(0, lo - at, at - hi), perfect = error === 0;
     const kept = perfect ? 1 : L.keepBest + (L.keepWorst - L.keepBest) * Math.min(1, error / L.worstError);
+    const pull = this.pull(t);
     t.streak++;
-    const r = t.raft, full = r ? ropeKg(r.size) * r.stock : C.raft.ropeKg;
+    t.run = perfect ? t.run + 1 : 0;
+    const r = t.raft, before = t.left, full = r ? ropeKg(r.size) * r.stock * this.craneGain : C.raft.ropeKg;
     let total = 0, lost = 0;
-    for (let n = r && this.crane ? C.upgrades.crane.ropes : 1; n > 0 && t.left > 0 && !(r && this.holdFull); n--) {
+    for (let n = pull; n > 0 && t.left > 0 && !(r && this.holdFull); n--) {
       const kg = r ? Math.min(full * kept, this.hold - this.cargoKg) : full * kept;
       t.left--;
       t.scores.push(kept);
@@ -902,7 +887,7 @@ export class Sim {
       if (r) this.stow(r, kg);
     }
     t.score = mean(t.scores);
-    this.events.push({ type: 'rope', kg: total, lost, perfect, job: !r });
+    this.events.push({ type: 'rope', kg: total, lost, perfect, job: !r, ropes: before - t.left, run: t.run });
     if (!t.left) {
       if (r) this.stats.harvests++;
       this.finishTask(t);
@@ -937,8 +922,8 @@ export class Sim {
       this.earn(money);
       this.events.push({ type: 'paid', money });
     } else if (t.kind !== 'sample' && t.kind !== 'reinforce' && t.kind !== 'collect') this.learned.add(t.kind);
-    // recién vaciada, ofrece sembrar sin tener que volver a amarrar
-    if (t.raft && t.kind === 'harvest') this.moor(this.moored!);
+    // recién vaciada, ofrece sembrar sin tener que volver a amarrar; con la muestra en la mano, decides allí mismo
+    if (t.raft && (t.kind === 'harvest' || t.kind === 'sample')) this.moor(this.moored!);
     else this.castOff();
   }
 

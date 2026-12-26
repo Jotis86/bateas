@@ -50,7 +50,11 @@ export function objective(sim: Sim): Objective {
   }, null);
   const loose = near(rafts.filter((r) => sim.tasksFor(r).includes('reinforce')));
   if (loose) return at(loose, `Refuerza ${zoneOf(loose)} antes del temporal`);
-  const risky = sim.holdFull ? null : near(rafts.filter((r) => r.size >= cycle.depuratorFrom && sim.tasksFor(r).includes('harvest') && sim.zoneRisk(RAFTS[r.spot].zone) > 0.35));
+  // aviso dudoso con mejillón en juego: la muestra dice si correr o no
+  const doubt = sim.tide && !sim.sampled && sim.time < sim.tide.start - 6 && Math.abs(sim.tideChance - 0.55) < 0.22 && rafts.some((r) => r.size >= cycle.canneryFrom);
+  const test = doubt ? near(rafts.filter((r) => sim.tasksFor(r).includes('sample'))) : null;
+  if (test) return at(test, `Aviso dudoso: toma muestra en ${zoneOf(test)}`);
+  const risky = sim.holdFull ? null : near(rafts.filter((r) => r.size >= cycle.depuratorFrom && sim.tasksFor(r).includes('harvest') && sim.zoneRisk(RAFTS[r.spot].zone) > 0.6));
   if (risky) return at(risky, `Cosecha en ${zoneOf(risky)} antes de que lo cierren`);
   const c = sim.contract;
   if (c) {

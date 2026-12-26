@@ -271,7 +271,8 @@ describe('vecinas y ayudas', () => {
       sim.castOff();
       return sim.rafts[0].stock;
     };
-    expect(left(5.5)).toBeCloseTo(1 + 3 * C.raft.thinGain);
+    // tres tirones clavados suben cuatro cuerdas: el tercero va en racha
+    expect(left(5.5)).toBeCloseTo(1 + 4 * C.raft.thinGain);
     expect(left(8.5)).toBe(1);
   });
   it('la partida dura lo mismo pase lo que pase', () => {
@@ -320,5 +321,54 @@ describe('menú de puerto', () => {
     const ok = menu(false);
     expect(ok.start).toBeUndefined();
     expect(ok.alert).toBeUndefined();
+  });
+});
+
+describe('ayudas que compensan', () => {
+  it('con muestra tomada, tus polígonos reabren antes, pero nunca con agua roja', () => {
+    let shorter = 0;
+    for (let seed = 1; seed < 60; seed++) {
+      const sim = new Sim(seed), t = sim.tides.find((q) => q.real && q.warnAt > C.unlock.sample * MONTH);
+      if (!t) continue;
+      const old = structuredClone(t.closes);
+      later(sim, Math.floor(t.warnAt / MONTH));
+      sim.time = t.warnAt - 0.01;
+      run(sim, 0.1);
+      moorRaft(sim, 0);
+      if (!sim.startTask('sample')) continue;
+      run(sim, C.sample.seconds + 0.2);
+      t.closes.forEach((c, z) => {
+        const mine = sim.rafts.some((r) => RAFTS[r.spot].zone === z);
+        if (!c) return expect(old[z]).toBeNull();
+        expect(c.to).toBeGreaterThanOrEqual(c.clear);
+        if (!mine) expect(c.to).toBe(old[z]!.to);
+        else if (c.to < old[z]!.to) shorter++;
+      });
+    }
+    expect(shorter).toBeGreaterThan(10);
+  });
+  it('el marinero acorta todas tus tareas y no las de las vecinas', () => {
+    const sim = new Sim(3);
+    later(sim, 8);
+    const beats = () => { moorRaft(sim, 1); sim.startTask('sow'); const n = sim.task?.kind === 'sow' ? sim.task.beats.length : 0; sim.castOff(); return n; };
+    const alone = beats();
+    sim.crew = 'harvest';
+    expect(beats()).toBe(alone - C.upgrades.crew.sow);
+    moorRaft(sim, 0);
+    sim.startTask('harvest');
+    if (sim.task?.kind !== 'harvest') throw new Error('sin cosecha');
+    expect(sim.pull(sim.task)).toBe(2);
+    expect(sim.pull({ ...sim.task, raft: null })).toBe(1);
+    expect(sim.pull({ ...sim.task, run: C.lift.combo })).toBe(3);
+  });
+  it('lo gordo se desprende con el polígono cerrado; la cría aguanta', () => {
+    const sim = new Sim(3);
+    sim.closed = sim.closed.map(() => true);
+    sim.rafts[0].size = 8;
+    sim.rafts[2].size = 3;
+    sim.rafts[2].stage = 'engorde';
+    run(sim, MONTH / 2);
+    expect(sim.rafts[0].stock).toBeCloseTo(Math.exp(-C.cycle.shutLossPerMonth / 2), 2);
+    expect(sim.rafts[2].stock).toBe(1);
   });
 });

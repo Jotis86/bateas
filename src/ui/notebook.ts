@@ -50,7 +50,7 @@ export const CARDS: Card[] = [
     game: 'Por eso el agua roja entra por la boca y no siempre llega al fondo.' },
   { id: 'alarma', title: 'Un aviso no es un cierre', hint: 'Aclara un aviso: con una muestra o esperando', when: (e) => e.type === 'falseAlarm' || e.type === 'sampled', sources: ['orden'],
     real: 'La norma distingue el caso de que haya especies tóxicas en el agua sin que el mejillón tenga toxicidad.',
-    game: 'Aquí la muestra la tomas tú. De verdad la toma el sistema oficial de control.' },
+    game: 'Aquí la muestra la tomas tú y tus polígonos reabren antes. De verdad la toma el sistema oficial de control.' },
   { id: 'poligonos', title: 'La ría en polígonos', hint: 'Llega al mes seis', when: (e) => e.type === 'month' && e.month === 5, sources: ['about'],
     real: 'La ría de Vigo-Baiona tiene 13 polígonos y 498 bateas.',
     game: 'El mapa usa doce, con posiciones orientativas, y algunos se han corrido para que pase el barco.' },

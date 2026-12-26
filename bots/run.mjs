@@ -1,10 +1,12 @@
 // npm run bots [partidas] [estrategias] [primera semilla]: compara estrategias con las mismas semillas, en varios procesos.
 import { execFile } from 'node:child_process';
-import { availableParallelism } from 'node:os';
+import { constants, setPriority } from 'node:os';
 import { promisify } from 'node:util';
 import { build } from 'vite';
 
-const run = promisify(execFile), N = Number(process.argv[2] ?? 200), CHUNK = 25;
+// despacio y sin calentar el ordenador: dos procesos y la prioridad más baja (la heredan los hijos). PROCESOS=4 para ir más rápido
+setPriority(constants.priority.PRIORITY_LOW);
+const run = promisify(execFile), WORKERS = Math.max(1, Number(process.env.PROCESOS) || 2), N = Number(process.argv[2] ?? 200), CHUNK = 25;
 const LABEL = { cinco: 'Siempre a los 5', ocho: 'Siempre a los 8', contratos: 'Solo contratos', avisos: 'A los 8 con avisos', mixto: 'Mixto' };
 const names = (process.argv[3] || Object.keys(LABEL).join()).split(',');
 const FIRST = Number(process.argv[4] ?? 1);
@@ -13,7 +15,7 @@ await build({ configFile: false, logLevel: 'error', build: { ssr: 'bots/worker.t
 
 const jobs = names.flatMap((n) => Array.from({ length: Math.ceil(N / CHUNK) }, (_, i) => [n, FIRST + i * CHUNK, FIRST + Math.min(N, (i + 1) * CHUNK)]));
 const all = Object.fromEntries(names.map((n) => [n, []]));
-await Promise.all(Array.from({ length: Math.max(2, Math.min(9, availableParallelism() - 3)) }, async () => {
+await Promise.all(Array.from({ length: WORKERS }, async () => {
   for (let j; (j = jobs.shift()); ) {
     const { stdout } = await run(process.execPath, [`${outDir}/worker.mjs`, ...j.map(String)], { maxBuffer: 1e8 });
     all[j[0]].push(...JSON.parse(stdout));

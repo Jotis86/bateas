@@ -150,7 +150,7 @@ export class Hud {
         + t.cuts.map((c, i) => `<div class="cut ${t.scores[t.rope * 2 + i] > 0.4 ? 'ok' : 'ko'}" style="left:${c * 100}%"></div>`).join('')
         + `<div class="mark" style="left:${at}%"></div>`;
     } else {
-      tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio · Quedan ${t.left} · Navega para irte`;
+      tip = t.lift ? 'Suelta en lo verde' : `Mantén Espacio · Quedan ${t.left}${sim.pull(t) > 1 ? ` · Subes ${Math.min(t.left, sim.pull(t))} de golpe` : ''} · Navega para irte`;
       html = t.lift ? `<div class="good" style="left:${t.lift.lo * 100}%;width:${(t.lift.hi - t.lift.lo) * 100}%"></div><div class="mark" style="left:${t.lift.t * 100}%"></div>` : '';
     }
     $.taskname.textContent = TASK[t.kind] + (t.rough ? ' con mala mar' : '');
@@ -228,7 +228,7 @@ export class Hud {
       case 'falseAlarm': return this.toast('Falsa alarma: las microalgas se van', 'good');
       case 'closed': return mine(e.zone) ? this.toast(`Cerrado ${ZONES[e.zone].name}`, 'bad') : undefined;
       case 'reopened': return mine(e.zone) ? this.toast(`Reabre ${ZONES[e.zone].name}`, 'good') : undefined;
-      case 'sampled': return this.toast(`Muestra ${e.bad ? 'mala' : 'buena'}: marea roja al ${percent(e.chance)}`, e.bad ? 'bad' : 'good');
+      case 'sampled': return this.toast(e.bad ? `Muestra mala (${percent(e.chance)}). ${e.zones.length ? `Llegaría a ${e.zones.map((z) => ZONES[z].name).join(', ')}` : 'Pero no llega a tus bateas'}` : `Muestra buena: marea roja al ${percent(e.chance)}`, e.bad && e.zones.length ? 'bad' : 'good');
       case 'rejected': return this.toast(`Análisis malo: ${tons(e.kg)} a la basura`, 'bad');
       case 'analysisOk': return this.toast('Análisis limpio', 'good');
       case 'dumped': return this.toast(`${tons(e.kg)} por la borda`);

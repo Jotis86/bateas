@@ -53,14 +53,14 @@ export function raftMenu(sim: Sim, r: Raft): Menu {
     if (k === 'sow') detail = `${sim.seedPrice ? `Cuesta ${eur(sim.seedPrice)}` : 'Gratis, con la cría que sacaste'}. En ${C.cycle.bestFrom} meses, unos ${eur(fullValue())}`;
     if (k === 'split') detail = `Protege unos ${eur(fullValue() * r.stock)} de cosecha`;
     if (k === 'harvest') {
-      const kg = Math.min(sim.hold - sim.cargoKg, r.ropes * ropeKg(r.size) * r.stock);
+      const kg = Math.min(sim.hold - sim.cargoKg, r.ropes * ropeKg(r.size) * r.stock * sim.craneGain);
       detail = sim.holdFull ? 'Bodega llena: vende antes' : `Caben ${tons(kg)}, unos ${eur(kg * bestPrice(r.size))}`;
       if (sim.contract && sim.fits(r.size)) detail += '. Vale para el contrato';
       if (r.size < C.cycle.depuratorFrom) detail += '. Si dejas cuerdas, engordan más';
       else if (r.size < C.cycle.bestFrom) detail += `. A los ${C.cycle.bestFrom} meses valdrá más`;
     }
     if (k === 'collect') detail = `Ahorra hasta ${eur(C.raft.seedCost * C.collect.sowings)} al sembrar`;
-    if (k === 'sample') detail = `Cuesta ${eur(C.sample.cost)}. Ahora dan un ${percent(sim.tideChance)} de marea roja`;
+    if (k === 'sample') detail = `${eur(C.sample.cost)}. Ahora dan un ${percent(sim.tideChance)}: sabrás si va en serio y hasta dónde llega. Si cierran, los tuyos reabren antes`;
     if (k === 'reinforce') detail = `Cuesta ${eur(C.storm.reinforceCost)}. Sin reforzar perderás ${sim.stormLoss(r)} de ${r.ropes} cuerdas`;
     options.push({ label: TASK[k], detail, closes: true, run: k === 'harvest' && sim.holdFull ? undefined : () => sim.startTask(k) });
   }
@@ -109,10 +109,10 @@ export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => vo
   const options: Option[] = [], cargo = sim.cargoKg, title = `Puerto de ${PORTS[port].name}`;
   const back = { label: 'Volver', detail: '', run: () => go('main') };
   if (page === 'crew') {
-    const list: [CrewTask, string][] = [['harvest', 'Zona verde más ancha al izar'], ['split', 'Más margen en cada corte'], ['sow', 'Más margen en cada nudo'], ['reinforce', 'Más margen al reforzar']];
+    const list: [CrewTask, string][] = [['harvest', 'Además, zona verde más ancha al izar'], ['split', 'Además, más margen en cada corte'], ['sow', 'Además, más margen en cada nudo'], ['reinforce', 'Además, más margen al reforzar']];
     const can = !!sim.crew || sim.money >= C.upgrades.crew.cost;
     for (const [k, detail] of list) options.push({ label: TASK[k], detail: sim.crew === k ? 'Ya está en ello' : detail, run: can && sim.crew !== k ? () => { sim.hire(k); go('main'); } : undefined });
-    return { title: 'Marinero', text: sim.crew ? 'Cambiarle de tarea es gratis.' : `Cuesta ${eur(C.upgrades.crew.cost)}, una sola vez.${can ? '' : ` Te faltan ${eur(C.upgrades.crew.cost - sim.money)}.`}`, options: [...options, back] };
+    return { title: 'Marinero', text: sim.crew ? 'Te hace parte de cada tarea. Cambiarle la especialidad es gratis.' : `Acorta todas tus tareas: iza una cuerda más por tirón y da parte de los nudos y cortes. Elige en qué se esmera. Cuesta ${eur(C.upgrades.crew.cost)}, una sola vez.${can ? '' : ` Te faltan ${eur(C.upgrades.crew.cost - sim.money)}.`}`, options: [...options, back] };
   }
   if (page === 'upgrades') {
     const upgrade = (u: Upgrade, label: string, detail: string) => {
@@ -123,7 +123,7 @@ export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => vo
     };
     upgrade('motor', 'Motor nuevo', `Un ${Math.round((C.upgrades.motor.speed - 1) * 100)} % más de velocidad`);
     upgrade('hold', 'Bodega grande', `De ${plain(C.boat.hold / 1000)} a ${C.upgrades.hold.hold / 1000} t: una batea entera en un viaje`);
-    upgrade('crane', 'Grúa', `Iza ${C.upgrades.crane.ropes} cuerdas de cada tirón`);
+    upgrade('crane', 'Grúa', `Una cuerda más por tirón y ${percent(C.upgrades.crane.gain)} más de kilos`);
     upgrade('raft', `Otra batea en ${sim.nextRaftZone}`, 'Viene vacía: tendrás que sembrarla');
     return { title: 'Mejoras', text: `Tienes ${eur(sim.money)}.`, options: [...options, back] };
   }
@@ -145,7 +145,7 @@ export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => vo
   buyer('cannery', 'conservera', C.cycle.canneryFrom);
   if (o) options.push({ label: 'Firmar contrato con la conservera', detail: contractText(o, sim), run: () => sim.sign() });
   if (sim.unlocked('upgrades')) options.push({ label: 'Mejoras', detail: 'Motor, bodega, grúa y bateas', run: () => go('upgrades') });
-  if (sim.unlocked('crew')) options.push({ label: 'Marinero', detail: sim.crew ? `Ayuda a ${TASK[sim.crew].toLowerCase()}` : 'Te facilita una tarea', run: () => go('crew') });
+  if (sim.unlocked('crew')) options.push({ label: 'Marinero', detail: sim.crew ? `A bordo, y se esmera al ${TASK[sim.crew].toLowerCase()}` : `Acorta todas tus tareas: ${eur(C.upgrades.crew.cost)}`, run: () => go('crew') });
   options.push({ label: 'Dormir hasta el mes que viene', detail: 'El mejillón crece. Si hay aviso, te despiertan', closes: true, run: () => { sim.skipMonth(); sim.castOff(); } });
   options.push({ label: 'Zarpar', detail: '', closes: true, run: () => sim.castOff() });
   let text = `Tienes ${eur(sim.money)}${sim.debt ? ` y debes ${eur(sim.debt)}` : ''}. Aquí el reloj no corre.`;

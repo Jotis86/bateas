@@ -38,7 +38,7 @@ describe('reto', () => {
   });
   it('la misma semilla da los mismos precios, mareas, temporales y ofertas aunque se juegue distinto', () => {
     const story = (strategy: 'cinco' | 'avisos') => {
-      const sim = new Sim(77), bot = new Player(strategy), out: unknown[] = [sim.tides, sim.storms];
+      const sim = new Sim(77), bot = new Player(strategy), out: unknown[] = [structuredClone(sim.tides), sim.storms];
       for (let n = 0, m = -1; !sim.over; n++) {
         if (sim.month !== m) { m = sim.month; out.push(sim.ports.map((p) => p.factor)); }
         sim.step(STEP, bot.input(sim));
@@ -47,6 +47,31 @@ describe('reto', () => {
       return JSON.stringify(out);
     };
     expect(story('cinco')).toBe(story('avisos'));
+  });
+  it('los encargos de vecinas son los mismos por dos rutas distintas', () => {
+    // una no se mueve del muelle y duerme; la otra cruza la ría, amarra y trabaja
+    const offers = (route: 'quieta' | 'viajera', seed: number) => {
+      const sim = new Sim(seed), bot = new Player('mixto'), seen = new Map<number, unknown>(), far: number[] = [];
+      for (let n = 0; !sim.over; n++) {
+        sim.step(STEP, route === 'viajera' ? bot.input(sim) : { throttle: 0, turn: 0, action: false });
+        if (n % 240 === 0) bot.rethink();
+        for (const j of sim.jobs) if (!seen.has(j.id)) seen.set(j.id, [j.id, j.spot, j.task, j.variant, j.pay, j.opens, j.expires, Math.round((sim.time - j.opens) * 10)]);
+        far.push(sim.boat.x);
+      }
+      return { list: [...seen.values()], range: Math.max(...far) - Math.min(...far) };
+    };
+    for (const seed of [7, 77, 777]) {
+      const a = offers('quieta', seed), b = offers('viajera', seed);
+      expect(b.range).toBeGreaterThan(a.range + 5);
+      expect(a.list.length).toBeGreaterThan(8);
+      expect(b.list).toEqual(a.list);
+    }
+  }, 30000);
+  it('durmiendo en puerto tampoco cambian', () => {
+    const sim = new Sim(77), all = sim.chores.map((j) => j.id);
+    expect(new Sim(77).chores).toEqual(sim.chores);
+    for (const j of sim.chores) expect(j.expires).toBeGreaterThan(j.opens);
+    expect(new Set(all).size).toBe(all.length);
   });
   it('siempre hay un dato gracioso', () => {
     const sim = new Sim(5);

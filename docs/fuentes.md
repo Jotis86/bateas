@@ -34,7 +34,7 @@ Regla: lo que no se pueda comprobar no lo afirma Obdulia ni el Caderno.
 | La boca se cierra más que el fondo | Entre 1998 y 2020, los polígonos más exteriores de cada ría tuvieron más días de cierre | [5] |
 | Un aviso no es una certeza | La norma distingue un estado con especies tóxicas en el agua y sin toxicidad en el mejillón | [6] |
 
-**Inventado:** los porcentajes, tiempos y alcance de cada marea; que la muestra la tome quien juega (la toma el sistema oficial de control); el análisis de la carga en puerto y su probabilidad; que las primeras mareas no dejen toxina a bordo; las cuerdas que suelta un temporal y que en la boca se pierdan más; los contratos, las primas y la depuradora que se satura; y la entresaca (que las cuerdas que quedan engorden más). El agua roja es un recurso visual: ni toda marea tóxica se ve ni toda agua teñida es tóxica, pero esto último **no se ha contrastado** y no debe decirse en el juego sin fuente.
+**Inventado:** los porcentajes, tiempos y alcance de cada marea; que la muestra la tome quien juega (la toma el sistema oficial de control) y que adelante la reapertura; que el mejillón crecido se desprenda durante un cierre; el análisis de la carga en puerto y su probabilidad; que las primeras mareas no dejen toxina a bordo; las cuerdas que suelta un temporal y que en la boca se pierdan más; los contratos, las primas y la depuradora que se satura; y la entresaca (que las cuerdas que quedan engorden más). El agua roja es un recurso visual: ni toda marea tóxica se ve ni toda agua teñida es tóxica, pero esto último **no se ha contrastado** y no debe decirse en el juego sin fuente.
 
 El juego no sirve para saber si una zona está abierta. La ría de Vigo-Baiona tiene 13 polígonos y 498 bateas [2]; el mapa usa 12.
 

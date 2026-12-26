@@ -199,7 +199,7 @@ function retoMenu(busy: boolean): Menu {
   const done = r.month >= CONFIG.time.months, n = who(r.look);
   return {
     title: 'Te retan', cls: 'coverpage reto', esc: -1,
-    text: done ? `${n}, a bordo del «${r.look.boat}», acabó con ${eur(r.result)}. Te toca la misma campaña: mismos precios, mareas y temporales.` : `${n}, a bordo del «${r.look.boat}», iba por ${eur(r.result)} en el mes ${r.month + 1}. Te toca la misma campaña: mismos precios, mareas y temporales.`,
+    text: done ? `${n}, a bordo del «${r.look.boat}», acabó con ${eur(r.result)}. Te toca la misma campaña: mismos precios, mareas, temporales y encargos.` : `${n}, a bordo del «${r.look.boat}», iba por ${eur(r.result)} en el mes ${r.month + 1}. Te toca la misma campaña: mismos precios, mareas, temporales y encargos.`,
     alert: sameRules(r) ? undefined : 'Este reto es de otra versión del juego. Puedes jugar la campaña, pero no será igual y la comparación no vale.',
     options: [
       { label: 'Aceptar el reto', detail: busy ? 'Borra la campaña que tienes a medias' : '', run: () => { rivalNext = r; if (busy) open(eraseMenu); else toBoat(); } },

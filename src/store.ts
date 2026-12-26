@@ -43,7 +43,7 @@ function looksRight(s: SimState): boolean {
   const whole = (v: number, n: number) => Number.isInteger(v) && v >= 0 && v < n;
   return like(s, new Sim(1).save()) && s.rafts.length >= 3 && s.rafts.every((r) => like(r, { size: 0, age: 0, stock: 0, ropes: 0, stage: '' }) && whole(r.spot, RAFTS.length))
     && s.cargo.every((l) => like(l, { size: 0, kg: 0, time: 0 }) && whole(l.zone, ZONES.length)) && s.jobs.every((j) => whole(j.spot, RAFTS.length))
-    && s.ports.length === PORTS.length && s.closed.length === ZONES.length && s.random.length === 4 && s.random.every(Number.isFinite) && s.hidden.length === 7;
+    && s.ports.length === PORTS.length && s.closed.length === ZONES.length && s.random.length === 3 && s.random.every(Number.isFinite) && s.hidden.length === 6;
 }
 
 export function unpack(text: string | null): Loaded {

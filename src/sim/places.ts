@@ -164,3 +164,18 @@ export const PORTS: PortDef[] = [
   { name: 'Cangas', x: X(-8.7785), z: Y(42.2607) },
   { name: 'Moaña', x: X(-8.747), z: Y(42.2677) },
 ];
+
+const zoneNamed = (n: string) => ZONES.findIndex((z) => z.name === n);
+/** Tus bateas, por orden: lista, vacía, a media cría y las tres que se pueden comprar. */
+export const OWN_ZONES = ['Cangas D', 'Redondela A', 'Cangas H', 'Cangas E', 'Cangas G', 'Redondela B'].map(zoneNamed);
+
+/** Batea con amarre más cercana a un punto, para que las tuyas queden a mano desde Vigo. */
+function handySpot(zone: number): number {
+  let best = -1, m = Infinity;
+  RAFTS.forEach((r, i) => {
+    const d = Math.hypot(r.x - PORTS[0].x, r.z - PORTS[0].z);
+    if (r.zone === zone && r.berth && d < m) { m = d; best = i; }
+  });
+  return best;
+}
+export const OWN_SPOTS = OWN_ZONES.map(handySpot);

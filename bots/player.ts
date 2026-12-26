@@ -1,4 +1,5 @@
 import { CONFIG as C } from '../src/config';
+import { exposure } from '../src/sim/events';
 import { RAFTS } from '../src/sim/places';
 import { makeRng } from '../src/sim/rng';
 import { Sim, basePrice, ropeKg, type Contract, type Input, type Raft, type TaskKind } from '../src/sim/sim';
@@ -19,6 +20,8 @@ export type Strategy = keyof typeof STRATEGIES;
 
 interface Goal { port?: number; target: Target; value: number; seconds: number; is: (sim: Sim) => boolean }
 const SECONDS: Record<TaskKind, number> = { sow: 7, split: 8, harvest: 10, sample: 3.5, reinforce: 4.5, collect: 4.5 };
+/** Criterio de los bots: prima por kilo que les convence, lo que temen perder por batea en un cierre, riesgo con el que cosechan antes de tiempo y desde qué talla. */
+export const TUNE = { bonus: 0.8, shut: 700, risk: 0.6, early: 7 };
 const MONTH = C.time.secondsPerMonth;
 
 export class Player {
@@ -31,7 +34,7 @@ export class Player {
   private s: (typeof STRATEGIES)[Strategy];
 
   /** `sloppy`: error de pulso, en segundos (0 = perfecto). */
-  constructor(strategy: Strategy = 'mixto', private sloppy = 0.05) { this.s = STRATEGIES[strategy]; }
+  constructor(strategy: Strategy = 'mixto', private sloppy = 0.05, /** Lo que no usa, para medir cuánto vale: 'crew', 'sample', 'crane'. */ private without: string[] = []) { this.s = STRATEGIES[strategy]; }
 
   get idle() { return !this.goal; }
   /** Vuelve a pensar: lo llama el corredor de vez en cuando y al cambiar algo. */
@@ -115,10 +118,9 @@ export class Player {
     const left = sim.timeLeft / MONTH;
     for (const [u, min] of [['raft', 8.5], ['hold', 6], ['motor', 6], ['crane', 6]] as const) {
       const cost = sim.upgradeCost(u);
-      if (cost !== null && left > min && sim.money >= cost + C.raft.seedCost) sim.buy(u);
+      if (cost !== null && !this.without.includes(u) && left > min && (u !== 'crane' || sim.rafts.length > 4 || left < 8.5) && sim.money >= cost + C.raft.seedCost) sim.buy(u);
     }
-    // el marinero sólo compensa a quien falla el pulso
-    if (this.sloppy > 0.1 && left > 4 && !sim.crew && sim.money > C.upgrades.crew.cost + 1200) sim.hire('harvest');
+    if (!this.without.includes('crew') && left > 4 && !sim.crew && sim.money > C.upgrades.crew.cost + C.raft.seedCost) sim.hire('harvest');
   }
 
   /** Tira un lote si vender el resto vale más que jugárselo todo. */
@@ -140,7 +142,7 @@ export class Player {
       return size >= C.contract.sizeFrom && r.size < C.contract.sizeTo - 0.3 ? q + r.ropes * r.stock * ropeKg(size) : q;
     }, 0);
     if (kg < c.kg * 1.05) return false;
-    return !this.s.reacts || c.bonus / c.kg >= 0.8;
+    return !this.s.reacts || c.bonus / c.kg >= TUNE.bonus;
   }
 
   private worth(sim: Sim, r: Raft, k: TaskKind): number {
@@ -149,9 +151,9 @@ export class Player {
     if (k === 'collect') return C.raft.seedCost * C.collect.sowings * 0.9;
     if (k === 'split') return 4000 * r.stock;
     if (k === 'sample') {
-      // sólo si hay algo en juego y la duda es grande
-      const stake = sim.rafts.some((q) => q.size >= C.cycle.depuratorFrom - 0.5 && sim.zoneRisk(RAFTS[q.spot].zone) > 0.2);
-      return this.s.reacts && stake && Math.abs(sim.tideChance - 0.55) < 0.17 ? 900 : 0;
+      // seguro contra el cierre: vale según lo probable que sea y lo que tengas en el agua
+      const v = this.s.reacts && !this.without.includes('sample') ? sim.tideChance * sim.rafts.reduce((q, w) => q + exposure(RAFTS[w.spot].zone) * Math.min(1, w.size / C.cycle.bestFrom) * TUNE.shut, 0) : 0;
+      return v > C.sample.cost * 2 ? v : 0;
     }
     if (k === 'reinforce') {
       if (!this.s.reacts || !sim.storm) return 0;
@@ -174,7 +176,7 @@ export class Player {
     let from: number = this.s.harvestAt;
     if (left < 1.5) from = Math.min(from, C.cycle.canneryFrom);
     // con aviso serio, mejor un mes antes que encerrado mes y medio
-    if (this.s.reacts && sim.tide && sim.zoneRisk(zone) > 0.35) from = Math.min(from, C.cycle.depuratorFrom);
+    if (this.s.reacts && sim.tide && sim.zoneRisk(zone) > TUNE.risk) from = Math.min(from, TUNE.early);
     if (r.size < from) return 0;
     const price = Math.max(basePrice(r.size, 'depurator'), basePrice(r.size, 'cannery'));
     const hurry = this.s.reacts ? 1 + sim.zoneRisk(zone) : 1;
@@ -225,8 +227,8 @@ export interface Report {
   idle: number; ownIdle: number; gap: number; meanGap: number;
 }
 
-export function play(seed: number, strategy: Strategy, sloppy = 0.05): Report {
-  const sim = new Sim(seed), bot = new Player(strategy, sloppy), dt = C.time.step;
+export function play(seed: number, strategy: Strategy, sloppy = 0.05, without: string[] = []): Report {
+  const sim = new Sim(seed), bot = new Player(strategy, sloppy, without), dt = C.time.step;
   let idle = 0, ownIdle = 0, gap = 0, n = 0;
   const top = { idle: 0, ownIdle: 0, gap: 0 }, gaps: number[] = [];
   while (!sim.over) {

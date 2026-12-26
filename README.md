@@ -29,7 +29,7 @@ Siembra, desdobla, cosecha y vende. Obdulia te lo va contando, y siempre hay un 
 
 - El reloj se para en puerto, al amarrar y mientras habla Obdulia.
 - La campaña se guarda sola en el navegador donde juegas. Si sales a media tarea, vuelves a justo antes de empezarla.
-- **Reto:** desde Compartir sale un enlace para jugar la misma campaña, con los mismos precios, mareas y temporales; los encargos de las vecinas pueden variar según por dónde andes. No hay servidor, así que nadie certifica el resultado: es entre amigos.
+- **Reto:** desde Compartir sale un enlace para jugar la misma campaña, con los mismos precios, mareas, temporales y encargos de vecinas, navegues por donde navegues. No hay servidor, así que nadie certifica el resultado: es entre amigos.
 
 ## Arrancarlo
 

@@ -1,5 +1,5 @@
 import { CONFIG } from '../config';
-import { ZONES } from './places';
+import { OWN_SPOTS, PORTS, RAFTS, ZONES } from './places';
 import { between, type Rng } from './rng';
 
 // Calendario de imprevistos. Se sortea al empezar, con su propio azar: no depende de lo que haga quien juega.
@@ -15,14 +15,16 @@ export interface Tide {
   /** Cierre por polígono; null si el frente no llega. */
   /** ¿Puede dejar toxina a bordo? Las primeras se cierran a tiempo: así el análisis se aprende aparte. */
   toxic: boolean;
-  closes: ({ from: number; to: number } | null)[];
+  /** ¿Dirá la verdad la muestra? Se sortea aquí para que sea la misma para quien la tome. */
+  honest: boolean;
+  closes: ({ from: number; to: number; /** Antes de esto no puede reabrir: aún hay agua roja. */ clear: number } | null)[];
   /** Cuándo se acaba del todo, con la ría reabierta. */
   end: number;
 }
 
 const T = CONFIG.tide, WEST = -14, EAST = 14, SPAN = EAST - WEST;
 /** El agua roja alcanza un polígono un poco antes de cubrir su centro. */
-const edge = (zone: number) => ZONES[zone].x - 0.5;
+export const edge = (zone: number) => ZONES[zone].x - 0.5;
 export const OPEN_SEA = -99;
 
 export function front(t: Tide, time: number): number {
@@ -55,11 +57,12 @@ export function makeTide(rng: Rng, warnAt: number, real: boolean): Tide {
     if (!real || reach < edge(i)) return null;
     const from = start + (advance * (edge(i) - WEST)) / SPAN;
     const gone = top + T.hold + (T.retreat * (reach - edge(i))) / SPAN;
-    return { from, to: Math.max(from + length, gone + T.reopenAfter) };
+    const clear = gone + T.reopenAfter;
+    return { from, to: Math.max(from + length, clear), clear };
   });
   const end = Math.max(start, ...closes.map((c) => c?.to ?? 0));
   const toxic = warnAt >= CONFIG.unlock.analysis * CONFIG.time.secondsPerMonth;
-  return { warnAt, toxic, chance, real, start, advance, reach, closes, end };
+  return { warnAt, toxic, honest: rng() < CONFIG.sample.accuracy, chance, real, start, advance, reach, closes, end };
 }
 
 export interface Storm { warnAt: number; start: number; end: number }
@@ -84,4 +87,25 @@ export function schedule(rng: Rng, duration: number): { tides: Tide[]; storms: S
   const real = list.filter((q) => q.real && q !== list[0]);
   for (const q of real) if (q.start + 5 + S.warning + S.duration < duration - 20 && (storms.length < 2 || rng() < 0.5)) storms.push(storm(q.start + 5));
   return { tides: list, storms };
+}
+
+export type JobKind = 'sow' | 'split' | 'harvest';
+export type Variant = 'normal' | 'rush' | 'heavy' | 'rough';
+export interface Job { id: number; spot: number; task: JobKind; variant: Variant; pay: number; opens: number; expires: number }
+
+/** Encargos de vecinas de toda la campaña: qué, dónde y cuándo. Dependen de la semilla y de la marea, nunca de quien juega. */
+export function chores(rng: Rng, duration: number, tides: Tide[]): Job[] {
+  const J = CONFIG.jobs, kinds: JobKind[] = ['sow', 'split', 'harvest'], variants: Variant[] = ['normal', 'rush', 'heavy', 'rough'], list: Job[] = [];
+  for (let t = CONFIG.unlock.jobs * CONFIG.time.secondsPerMonth; t < duration - 30; ) {
+    const task = kinds[Math.floor(rng() * 3)];
+    let variant = variants[Math.floor(rng() * 4)];
+    if (variant === 'heavy' && task !== 'harvest') variant = 'rough';
+    const u = rng(), wait = pick(rng, J.every), opens = t, shut = (zone: number) => tides.some((q) => { const c = q.closes[zone]; return !!c && opens >= c.from && opens < c.to; });
+    t += wait;
+    const free = RAFTS.map((_, i) => i).filter((i) => RAFTS[i].berth && !OWN_SPOTS.includes(i) && !(task === 'harvest' && shut(RAFTS[i].zone))
+      && (variant !== 'rush' || Math.hypot(RAFTS[i].x - PORTS[0].x, RAFTS[i].z - PORTS[0].z) < J.rushRange));
+    if (!free.length) continue;
+    list.push({ id: list.length + 1, spot: free[Math.floor(u * free.length)], task, variant, pay: Math.round((J.pay[task] * J.extra[variant]) / 50) * 50, opens, expires: opens + (variant === 'rush' ? J.rushLife : J.life) });
+  }
+  return list;
 }

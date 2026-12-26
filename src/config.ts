@@ -43,6 +43,8 @@ export const CONFIG = {
     bestTo: 10,
     /** Desde bestTo se desprende esta parte cada mes. */
     overripeLossPerMonth: 0.22,
+    /** Con el polígono cerrado no se puede tocar: lo que ya vale para la depuradora se desprende esto cada mes. */
+    shutLossPerMonth: 0.35,
   },
 
   raft: {
@@ -77,10 +79,10 @@ export const CONFIG = {
     finalWaterFactor: 0.5,
   },
 
-  sow: { beats: 8, interval: 0.62, lead: 1.1, perfect: 0.09, miss: 0.26 },
+  sow: { beats: 6, interval: 0.62, lead: 1.1, perfect: 0.09, miss: 0.26 },
   /** Colectores de tus tres primeras bateas, hasta que llegan las mejoras: tandas por batea, espera entre ellas (s) y siembras que ahorra cada una. */
   collect: { beats: 5, rounds: 2, refill: 40, sowings: 0.5 },
-  split: { ropes: 3, sweep: 1.9, pause: 0.45, perfect: 0.025, miss: 0.14 },
+  split: { ropes: 2, sweep: 1.9, pause: 0.45, perfect: 0.025, miss: 0.14 },
   lift: {
     riseSeconds: 1.25,
     /** Zona buena: ancho de la primera cuerda, cuánto encoge cada una seguida y mínimo. */
@@ -96,6 +98,8 @@ export const CONFIG = {
     /** Error (0 a 1) a partir del cual se salva sólo keepWorst. */
     worstError: 0.45,
     cooldown: 0.25,
+    /** Con esta racha de cuerdas clavadas, el siguiente tirón sube una más. */
+    combo: 2,
   },
 
   moor: {
@@ -115,8 +119,8 @@ export const CONFIG = {
     minPay: 0.4,
     /** Variantes: cuánto suben el jornal. */
     extra: { normal: 1, rush: 1.5, heavy: 1.35, rough: 1.35 },
-    rushLife: 22,
-    /** Con prisa, la batea no queda más lejos que esto, u. */
+    rushLife: 26,
+    /** Con prisa, la batea no queda más lejos que esto del puerto de Vigo, u: es igual para todo el mundo. */
     rushRange: 7,
     /** Cuerdas muy cargadas: zona verde más estrecha y suben más rápido. */
     heavyWidth: 0.7,
@@ -131,7 +135,7 @@ export const CONFIG = {
     /** Meses de plazo, contando el actual. */
     months: [2, 4],
     /** Prima por kg al completarlo, €, además del precio normal. */
-    bonus: [0.35, 1],
+    bonus: [0.2, 1.2],
   },
 
   storm: {
@@ -185,7 +189,8 @@ export const CONFIG = {
     medium: 0.15,
     high: 0.45,
   },
-  sample: { cost: 250, seconds: 3, accuracy: 0.92 },
+  /** `faster`: con muestra tomada en el aviso, el cierre de tus polígonos dura esta parte, sin reabrir nunca con agua roja. */
+  sample: { cost: 300, seconds: 2, faster: 0.35, accuracy: 0.92 },
 
   start: { money: 500, ready: 8, half: 1 },
 
@@ -194,20 +199,20 @@ export const CONFIG = {
     hold: { cost: 4000, hold: 9000 },
     /** Precio de la cuarta, quinta y sexta batea. */
     raft: { costs: [6000, 8000, 10000] },
-    /** La grúa iza varias cuerdas de cada tirón y la zona verde deja de encoger. */
-    crane: { cost: 3500, ropes: 2 },
-    /** El marinero ensancha los aciertos de una tarea; en puerto se le cambia gratis. */
-    crew: { cost: 1500, ease: 1.7 },
+    /** La grúa iza varias cuerdas de cada tirón, la zona verde deja de encoger y apura mejor cada cuerda: kilos de más. */
+    crane: { cost: 1500, ropes: 2, gain: 0.1 },
+    /** El marinero hace parte de todas tus tareas y ensancha los aciertos de la que elijas; en puerto se le cambia gratis. */
+    crew: { cost: 900, ease: 1.7, /** Una cuerda más por tirón, y estos golpes menos en lo demás. */ ropes: 1, sow: 2, split: 1, reinforce: 2 },
   },
 
   /** Rangos por resultado final, de menos a más. */
   ranks: [
     { min: -1e9, name: 'Turista con chaleco' },
     { min: 12000, name: 'Grumete de secano' },
-    { min: 28000, name: 'Mariñeiro de domingo' },
-    { min: 45000, name: 'Patrón con criterio' },
-    { min: 65000, name: 'Autoridade da batea' },
-    { min: 85000, name: 'Lenda da ría' },
+    { min: 25000, name: 'Mariñeiro de domingo' },
+    { min: 40000, name: 'Patrón con criterio' },
+    { min: 53000, name: 'Autoridade da batea' },
+    { min: 65000, name: 'Lenda da ría' },
   ],
 
   debug: {
