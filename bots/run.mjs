@@ -5,7 +5,8 @@ import { promisify } from 'node:util';
 import { build } from 'vite';
 
 const run = promisify(execFile), N = Number(process.argv[2] ?? 200), CHUNK = 25;
-const names = (process.argv[3] ?? 'cinco,ocho,contratos,avisos,mixto').split(',');
+const LABEL = { cinco: 'Siempre a los 5', ocho: 'Siempre a los 8', contratos: 'Solo contratos', avisos: 'A los 8 con avisos', mixto: 'Mixto' };
+const names = (process.argv[3] || Object.keys(LABEL).join()).split(',');
 const FIRST = Number(process.argv[4] ?? 1);
 const outDir = `node_modules/.bots${process.env.TAG ?? ''}`;
 await build({ configFile: false, logLevel: 'error', build: { ssr: 'bots/worker.ts', outDir, emptyOutDir: true, rollupOptions: { output: { entryFileNames: 'worker.mjs' } } } });
@@ -21,12 +22,13 @@ await Promise.all(Array.from({ length: Math.max(2, Math.min(9, availableParallel
 for (const n of names) all[n].sort((a, b) => a.seed - b.seed);
 
 const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, col = (n, k) => all[n].map((r) => r[k]);
-const table = (keys, f) => console.table(Object.fromEntries(names.map((n) => [n, Object.fromEntries(keys.map((k) => [k, f(n, k)]))])));
+const table = (keys, f) => console.table(Object.fromEntries(names.map((n) => [LABEL[n], Object.fromEntries(keys.map((k) => [k, f(n, k)]))])));
 console.log(`Medias de ${N} partidas por estrategia, semillas ${FIRST} a ${FIRST + N - 1}`);
 table(['result', 'harvests', 'age', 'ageSd', 'ageRange', 'canneryShare', 'jobShare', 'contracts', 'sales'], (n, k) => +mean(col(n, k)).toFixed(k === 'result' ? 0 : 2));
 table(['jobs', 'jobsOffered', 'rejected', 'analysed', 'samples', 'dumpedTons', 'ropesLost', 'rafts', 'tons'], (n, k) => +mean(col(n, k)).toFixed(2));
-console.log('Ratos muertos, s: media | peor caso');
-table(['idle', 'ownIdle', 'gap', 'meanGap'], (n, k) => `${mean(col(n, k)).toFixed(1)} | ${Math.max(...col(n, k)).toFixed(1)}`);
+const pair = (n, k) => `${mean(col(n, k)).toFixed(1).replace('.', ',')} / ${Math.max(...col(n, k)).toFixed(1).replace('.', ',')}`;
+console.log('Ratos muertos en segundos (media / peor caso). En líneas sueltas, para que no se pierda ninguna fila:');
+for (const n of names) console.log(`- ${LABEL[n]}: sin tarea útil ${pair(n, 'idle')}; sin tarea propia ${pair(n, 'ownIdle')}; entre tareas ${pair(n, 'gap')}`);
 if (all.mixto) {
   const m = all.mixto, others = names.filter((n) => n !== 'mixto');
   for (const n of others) {
