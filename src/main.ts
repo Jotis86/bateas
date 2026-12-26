@@ -5,11 +5,13 @@ import './ui/style.css';
 import { CONFIG } from './config';
 import { Controls } from './input';
 import { cleanLook, loadLook, saveLook, surprise, type Look } from './look';
+import { isUnder } from './render/underwater';
 import { Quality } from './render/quality';
 import { View, type Pose } from './render/scene';
 import { objective } from './sim/guide';
 import { Sim, type SimEvent } from './sim/sim';
 import { dropGame, loadGame, read, saveGame, write, type Loaded } from './store';
+import { Sound } from './sound';
 import { boatForm } from './ui/boatform';
 import { eur } from './ui/format';
 import { Hud } from './ui/hud';
@@ -53,6 +55,7 @@ const view = new View(document.getElementById('view') as HTMLCanvasElement);
 /** Tu barco, y cómo va quedando mientras lo pintas. */
 let look = loadLook(), draft: Look = look;
 view.setLook(look);
+const sound = new Sound();
 const hud = new Hud(debug);
 const keys = new Controls(onKey);
 keys.joystick(hud.el('stickzone'), hud.el('stick'));
@@ -79,6 +82,10 @@ const inMenu = () => cover || !!over || ended || paused || holdOpen || (!!sim.mo
 const waiting = () => intro !== null || lines.length > 0 || inMenu();
 
 function onKey(code: string) {
+  if (code === 'KeyM') {
+    sound.set({ muted: !sound.mix.muted });
+    return hud.toast(sound.mix.muted ? 'Sin sonido' : 'Con sonido');
+  }
   if (intro !== null) {
     if (code === 'Space' || code === 'Enter' || code === 'Escape') skipIntro();
   } else if (lines.length) {
@@ -151,7 +158,7 @@ function open(page: (() => Menu) | null) {
 }
 const pauseMenu = (): Menu => ({
   title: 'Pausa',
-  text: 'El mejillón también descansa.',
+  text: 'El mejillón también descansa.', extra: sound.control(),
   options: [
     { label: 'Seguir', detail: '', run: togglePause },
     { label: 'Repetir las explicaciones', detail: 'Obdulia te lo vuelve a contar todo según vaya saliendo', run: () => { told.clear(); saveTold(); hud.toast('Obdulia coge aire'); } },
@@ -167,7 +174,7 @@ function coverMenu(): Menu {
   if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» · Mes ${ok.month + 1} de ${CONFIG.time.months} · ${eur(ok.money - ok.debt)}`, run: resumeSaved });
   options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : toBoat()) });
   return {
-    title: 'Bateas', cls: 'coverpage', esc: -1,
+    title: 'Bateas', cls: 'coverpage', esc: -1, extra: sound.control(),
     text: 'Tres bateas, un barco y dieciocho meses en la ría de Vigo.',
     alert: s.kind === 'broken' ? 'La campaña guardada está dañada y no se puede abrir. Toca empezar otra.' : s.kind === 'old' ? 'La campaña guardada es de otra versión del juego y ya no se puede seguir. Toca empezar otra.' : undefined,
     options,
@@ -279,6 +286,7 @@ function drain() {
   for (const e of sim.drainEvents()) {
     hud.handle(e, sim);
     explain(e);
+    noise(e);
     if (e.type === 'over') {
       ended = true;
       lines = [];
@@ -287,6 +295,20 @@ function drain() {
       hud.hush();
       showMenu();
     }
+  }
+}
+/** A cada suceso, su ruido. */
+function noise(e: SimEvent) {
+  switch (e.type) {
+    case 'sold': case 'delivered': case 'paid': return sound.play('bell');
+    case 'tideWarning': case 'tideStart': return sound.play('tide');
+    case 'stormWarning': case 'storm': return sound.play('storm');
+    case 'beat': case 'cut': return sound.play(e.quality > 0.4 ? 'hit' : 'miss');
+    case 'rope': return sound.play(e.perfect ? 'hit' : 'splash');
+    case 'bought': case 'contractDone': return sound.play('done');
+    case 'rejected': case 'contractLate': return sound.play('miss');
+    case 'bump': return sound.play('bump');
+    case 'over': return sound.play('end');
   }
 }
 function explain(e: SimEvent) {
@@ -336,6 +358,8 @@ function frame(now: number) {
   if (!document.hidden && quality.feed(real)) view.setQuality(quality.level);
   document.body.classList.toggle('busy', waiting());
   document.body.classList.toggle('working', !!sim.task);
+  const task = sim.task;
+  sound.update({ playing: !waiting(), speed: sim.speed, storm: cover ? 0 : sim.stormy ? 1 : sim.stormComing ? 0.35 : 0, under: intro !== null ? intro > 6 : !cover && isUnder(task), lift: !waiting() && task?.kind === 'harvest' && task.lift ? task.lift.t : null }, dt);
   if (intro !== null) {
     intro += dt;
     const i = Math.floor(intro / CAPTION);
@@ -376,4 +400,4 @@ hud.setCover(true);
 showMenu();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { __sim: () => sim, __view: view });
+if (import.meta.env.DEV) Object.assign(window, { __sim: () => sim, __view: view, __sound: sound });

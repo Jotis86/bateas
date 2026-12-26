@@ -101,7 +101,7 @@ export class Hud {
       const html = `<kbd>Espacio</kbd>${what}`;
       if ($.prompt.innerHTML !== html) $.prompt.innerHTML = html;
     }
-    $.debug.textContent = `WASD o flechas: navegar · B: bodega · P: pausa${this.debug ? ` · T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
+    $.debug.textContent = `WASD o flechas: navegar · B: bodega · P: pausa · M: sonido${this.debug ? ` · T: tiempo ×${speed}${debugUsed ? ' (sin récord)' : ''}` : ''}`;
   }
 
   /** Lo que tiene hora: temporal, marea, contrato y carga sospechosa. */
