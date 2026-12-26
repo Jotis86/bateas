@@ -38,6 +38,13 @@ Regla: lo que no se pueda comprobar no lo afirma Obdulia ni el Caderno.
 
 El juego no sirve para saber si una zona está abierta. La ría de Vigo-Baiona tiene 13 polígonos y 498 bateas [2]; el mapa usa 12.
 
+## Fase 3A: aspecto
+
+- **Barco.** El casco verde o rojo con franja blanca, los neumáticos de defensa, los trajes naranjas y la grúa que coloca e iza las cuerdas salen de las fotos y el texto de [7]. Las proporciones están simplificadas.
+- **Cuerdas colectoras.** Que la cría se recoja también en cuerdas colectoras aparece en [7]. Cuánta sale y cuánto ahorra es inventado.
+- **Relieve, villas y puente.** Siguen la maqueta: montes generados, no topografía real. Las Cíes se han levantado para que se reconozcan.
+- **Bajo el agua.** Tamaños y colores de la maqueta, exagerados para que se vean. Las manchas que preceden a la marea son un recurso visual, no una señal real.
+
 ## Referencias
 
 1. Consello Regulador, *Pliego de condiciones DOP Mexillón de Galicia (2006V2020)*: https://mexillondegalicia.org/wp-content/uploads/2024/12/PLIEGO-DE-CONDICIONES-2006V2020.pdf
@@ -48,3 +55,4 @@ El juego no sirve para saber si una zona está abierta. La ría de Vigo-Baiona t
 5. Xunta de Galicia, *Galicia realiza 10.000 análisis anuales de biotoxinas*: https://www.xunta.gal/es/hemeroteca/-/nova/130476/galicia-realiza-10-000-analisis-anuales-biotoxinas-que-garantizan-venta-consumo
 6. Xunta de Galicia, *Orden de 14 de noviembre de 1995* (DOG 221, 17-11-1995), planes A y B: https://www.xunta.gal/dog/Publicados/1995/19951117/AnuncioAB56_es.html
    No se ha comprobado si sigue vigente.
+7. ISSGA (Xunta de Galicia), *Folla de prevención 6* (marzo de 2009): https://issga.xunta.gal/sites/default/files/biblioteca/documentos/folla-de-prevencion-6.pdf
