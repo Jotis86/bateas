@@ -32,7 +32,8 @@ Siembra, desdobla, cosecha y vende. Obdulia te lo va contando, y siempre hay un 
 | Menús | Flechas y Espacio, números o ratón | Toca |
 
 - El reloj se para en puerto, al amarrar y mientras habla Obdulia.
-- Hay 41 banderas para el barco: las de las comunidades, Ceuta y Melilla, y veinte frikis. Diez se ganan jugando.
+- Hay 42 banderas para el barco: las de las comunidades, Ceuta y Melilla, y veintiuna frikis. Once se ganan jugando.
+- **El fin del mapa** es niebla: la corriente frena el barco y lo trae de vuelta, con el reloj en marcha. Dentro no hay nada. Casi nada.
 - La campaña se guarda sola en el navegador donde juegas, con un aviso pequeño cada vez. Para irte, «Guardar y salir» en la pausa; para volver, «Continuar» en la portada. Si sales a media tarea, vuelves a justo antes de empezarla.
 - **Compartir** está en la pausa, en puerto y en el resumen final: X, WhatsApp, LinkedIn, descargar la imagen o copiar el enlace. El juego nunca publica nada: abre la red con el texto puesto y decides tú.
 - **Reto:** desde Compartir sale un enlace para jugar la misma campaña, con los mismos precios, mareas, temporales y encargos de vecinas, navegues por donde navegues. No hay servidor, así que nadie certifica el resultado: es entre amigos.

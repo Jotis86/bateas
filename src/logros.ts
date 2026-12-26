@@ -5,7 +5,10 @@ import { read, write } from './store';
 
 // Banderas que se ganan jugando. Se quedan de una campaña a otra.
 
-const WHEN: Record<string, (e: SimEvent, sim: Sim) => boolean> = {
+/** Lo que se gana sin que la simulación se entere. */
+export type Feat = SimEvent | { type: 'worldEnd' };
+const WHEN: Record<string, (e: Feat, sim: Sim) => boolean> = {
+  findomundo: (e) => e.type === 'worldEnd',
   gorro: (e) => e.type === 'over',
   gato: (e, s) => e.type === 'over' && s.finalResult >= C.ranks[3].min,
   percebe: (e, s) => e.type === 'over' && s.finalResult >= C.ranks[4].min,
@@ -24,7 +27,7 @@ export const hasFlag = (id: string) => !flagDef(id).how || won.has(id);
 export const flagsWon = () => FLAGS.filter((f) => hasFlag(f.id) && f.tab === 'frikis').length;
 
 /** Banderas nuevas que trae un suceso. */
-export function earn(e: SimEvent, sim: Sim): string[] {
+export function earn(e: Feat, sim: Sim): string[] {
   const fresh = Object.keys(WHEN).filter((id) => !won.has(id) && WHEN[id](e, sim));
   for (const id of fresh) won.add(id);
   if (fresh.length) write(KEY, [...won]);

@@ -157,7 +157,7 @@ export class Sound {
   }
 
   /** `level` sube el tono: racha de aciertos. */
-  play(what: 'bell' | 'tide' | 'storm' | 'hit' | 'miss' | 'splash' | 'done' | 'bump' | 'end' | 'buy' | 'reject' | 'flag', level = 0) {
+  play(what: 'bell' | 'tide' | 'storm' | 'hit' | 'miss' | 'splash' | 'done' | 'bump' | 'end' | 'buy' | 'reject' | 'flag' | 'beast', level = 0) {
     if (!this.running) return;
     if (what === 'bell') for (const k of [0, 0.32]) for (const [r, v, l] of [[1, 0.2, 1.8], [2.01, 0.11, 1.2], [2.74, 0.08, 0.8], [4.1, 0.05, 0.4]]) this.tone('sine', 880 * r, k, l, v);
     // bocina de niebla, dos veces
@@ -169,6 +169,8 @@ export class Sound {
     // tampón y dos notas que bajan
     if (what === 'reject') { this.burst(420, 0, 0.2, 1.1, 90, 0.004); this.tone('sawtooth', 196, 0.12, 0.28, 0.1, 185); this.tone('sawtooth', 147, 0.42, 0.55, 0.11, 131); }
     if (what === 'flag') [659, 784, 988, 1319].forEach((f, i) => this.tone('triangle', f, i * 0.08, i === 3 ? 0.7 : 0.2, 0.12));
+    // algo muy grande, muy abajo
+    if (what === 'beast') { this.tone('sawtooth', 62, 0, 2.6, 0.16, 41, 0.5); this.tone('sine', 93, 0.2, 2.8, 0.22, 55, 0.6); this.burst(500, 0.5, 2.6, 1, 90, 0.5); this.tone('sawtooth', 55, 3, 2.2, 0.12, 37, 0.5); }
     if (what === 'miss') this.tone('triangle', 190, 0, 0.2, 0.2, 110);
     if (what === 'splash') this.burst(1900, 0, 0.7, 0.5, 300, 0.03);
     if (what === 'done') [523, 659, 784].forEach((f, i) => this.tone('triangle', f, i * 0.09, 0.3, 0.13));

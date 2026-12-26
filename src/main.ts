@@ -22,7 +22,8 @@ import { CARDS, cardsWon, credits, discover, notebook } from './ui/notebook';
 import { dare, sharePanel } from './ui/share';
 import { earn, hasFlag } from './logros';
 import { flagDef } from './flags';
-import { INTRO, SAY, type Line } from './ui/texts';
+import { Lookout } from './sim/edge';
+import { BEAST, FOGGY, INTRO, SAY, type Line } from './ui/texts';
 
 const params = new URLSearchParams(location.search);
 /** Tecla T: sólo en desarrollo o con ?debug en la dirección. */
@@ -77,7 +78,8 @@ const quality = new Quality(View.LEVELS);
 document.getElementById('hud')!.addEventListener('click', (e) => {
   if (!(e.target as HTMLElement).closest('#say')) return;
   if (intro !== null) skipIntro();
-  else nextLine();
+  else if (lines.length) nextLine();
+  else aside(null);
 });
 document.getElementById('view')!.addEventListener('click', () => { if (intro !== null) skipIntro(); });
 
@@ -134,6 +136,43 @@ function resume() {
   keys.release();
   sim.ignoreHeld();
   if (inMenu()) showMenu();
+}
+
+/** Frase de paso: se lee navegando y se va sola. */
+let asideLeft = 0;
+function aside(text: string | null, seconds = 6.5) {
+  asideLeft = text ? seconds : 0;
+  if (text) hud.say(text, 'El reloj sigue corriendo', true);
+  else if (!lines.length) hud.hush();
+}
+
+// --- el fin del mapa
+
+let lookout = new Lookout(), fogVisits = 0;
+/** Segundos que dura lo que asoma, y cuándo se da por visto. */
+const OMEN = 9, SEEN = 0.8;
+let omen: number | null = null, met = false;
+/** Último gas dado, para saber si alguien insiste. */
+let throttle = 0;
+function watchEdge(dt: number) {
+  if (asideLeft > 0 && (asideLeft -= dt) <= 0) aside(null);
+  if (sim.over) return;
+  const e = lookout.watch(sim.boat.x, sim.boat.z, throttle, dt);
+  if (e === 'fog') aside(FOGGY[Math.min(fogVisits++, FOGGY.length - 1)]);
+  // el guiño, sólo hasta que se gana su bandera
+  if (e === 'deep' && omen === null && !met && !hasFlag('findomundo')) { omen = 0; met = true; aside(null); sound.play('beast'); }
+  if (omen === null) return;
+  const before = omen;
+  omen += dt / OMEN;
+  if (before < SEEN && omen >= SEEN) { aside(BEAST); if (!debugUsed) win(earn({ type: 'worldEnd' }, sim)); }
+  if (omen >= 1) omen = null;
+}
+function win(ids: string[]) {
+  for (const id of ids) {
+    wonNow.push(id);
+    hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good', true, () => offerFlag(id));
+    sound.play('flag');
+  }
 }
 
 // --- menús
@@ -315,7 +354,9 @@ function play(next: Sim, against: Reto | null = null) {
   later = [];
   lines = [];
   wonNow = [];
-  speedIndex = 0;
+  speedIndex = fogVisits = asideLeft = 0;
+  lookout = new Lookout();
+  omen = null;
   hud.setCover(false);
   hud.clear();
   hud.hush();
@@ -373,11 +414,7 @@ function drain() {
     explain(e);
     noise(e);
     const card = discover(e);
-    if (!debugUsed) for (const id of earn(e, sim)) {
-      wonNow.push(id);
-      hud.toast(`Bandera ganada: ${flagDef(id).name}`, 'good', true, () => offerFlag(id));
-      sound.play('flag');
-    }
+    if (!debugUsed) win(earn(e, sim));
     if (card) hud.toast(`Ficha nueva en el Caderno: ${card.title}`, 'good', true);
     if (e.type === 'over') {
       ended = true;
@@ -467,6 +504,7 @@ function frame(now: number) {
   if (!waiting()) {
     pending += dt * CONFIG.debug.speeds[speedIndex];
     const input = pending >= STEP ? keys.read() : null;
+    if (input) throttle = input.throttle;
     while (input && pending >= STEP) {
       prev = pose();
       sim.step(STEP, input);
@@ -474,6 +512,7 @@ function frame(now: number) {
       if (sim.clockStopped || sim.over) pending = 0;
     }
     drain();
+    watchEdge(dt * CONFIG.debug.speeds[speedIndex]);
     if (!sim.task && !ended) {
       if (sim.rejectRisk() >= CONFIG.analysis.medium) tell('risk');
       for (const [k, zone] of later.splice(0)) tell(k, zone);
@@ -486,6 +525,7 @@ function frame(now: number) {
     z: prev.z + (b.z - prev.z) * a,
     heading: prev.heading + (b.heading - prev.heading) * a,
   };
+  view.omen = omen;
   const under = view.render(sim, shown, goal, dt, calm.matches);
   hud.update(sim, shown, goal, view.camera, dt, CONFIG.debug.speeds[speedIndex], debugUsed, under);
 }
@@ -494,4 +534,4 @@ showMenu();
 readHash();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { __sim: () => sim, __view: view, __sound: sound });
+if (import.meta.env.DEV) Object.assign(window, { __omen: (v: number | null) => { omen = v; }, __sim: () => sim, __view: view, __sound: sound });

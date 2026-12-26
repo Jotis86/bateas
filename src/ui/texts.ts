@@ -40,6 +40,14 @@ export const SAY = {
 };
 export type Line = keyof typeof SAY;
 
+/** Avisos de paso, donde se acaba el mapa: se dicen sin parar el reloj. */
+export const FOGGY = [
+  '¿A dónde vas, a Fisterra? Que ahí se acaba el mundo, y el gasoil antes.',
+  'Otra vez por aquí. La corriente ya te conoce: suelta el timón y te trae ella.',
+  'Por ahí no hay mejillón, ni cobertura. La ría la tienes a popa.',
+];
+export const BEAST = 'Eso no lo has visto, y yo tampoco. En la cofradía, ni palabra, que nos suben el seguro.';
+
 /** Con el dedo no hay teclas: las mismas frases, dichas para pantalla táctil. */
 export function forTouch(text: string): string {
   return [[/a golpe de Espacio/g, 'a golpe de dedo'], [/Pulsa Espacio cuando/g, 'Toca cuando'], [/pulsa Espacio justo/g, 'toca justo'], [/pulsa Espacio/g, 'toca el botón'], [/Mantén Espacio/g, 'Mantén el dedo'], [/^Espacio (cuando|en|para)/g, 'Toca $1'],

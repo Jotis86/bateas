@@ -120,7 +120,7 @@ Consultadas el 26-12-2026. Cada bandera autonómica se ha comparado con lo que d
 
 **Escudos.** Van enteros, sin simplificar. En el barco apenas se distinguen; en el selector y en la tarjeta, sí.
 
-**Frikis.** Las veinte son diseños originales dibujados en `src/flagart.ts`. España y arcoíris son franjas dibujadas en `src/flags.ts`; la de España va sin escudo.
+**Frikis.** Las veintiuna son diseños originales dibujados en `src/flagart.ts`. España y arcoíris son franjas dibujadas en `src/flags.ts`; la de España va sin escudo.
 
 ## Referencias
 

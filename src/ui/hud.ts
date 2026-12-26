@@ -293,7 +293,7 @@ export class Hud {
   private idle: [string, (() => boolean)?][] = [];
   private nextToast() {
     const room = innerWidth <= 760 || innerHeight <= 520 ? 1 : 2;
-    if (!this.queue.length && this.idle.length && !this.$.toast.children.length && this.$.modal.hidden && this.$.task.hidden) { const [text, share] = this.idle.shift()!; this.queue.push([text, 'good idle', share]); }
+    if (!this.queue.length && this.idle.length && !this.$.toast.children.length && this.$.modal.hidden && this.$.task.hidden && this.$.say.hidden) { const [text, share] = this.idle.shift()!; this.queue.push([text, 'good idle', share]); }
     // primero el sello, luego los detalles
     while (this.queue.length && !this.stamps.length && this.$.toast.children.length < room) {
       const [text, cls, share] = this.queue.shift()!, p = document.createElement('p');
@@ -358,12 +358,17 @@ export class Hud {
 
   // --- Obdulia
 
-  say(text: string, next: string) {
+  /** `passing`: lo dice sin parar el juego, así que no puede tapar los mandos. */
+  say(text: string, next: string, passing = false) {
     this.$.say.hidden = false;
+    this.$.say.classList.toggle('passing', passing);
     this.$.line.textContent = isTouch() ? forTouch(text) : text;
     this.$.next.textContent = isTouch() ? forTouch(next) : next;
   }
-  hush() { this.$.say.hidden = true; }
+  hush() {
+    this.$.say.hidden = true;
+    this.nextToast();
+  }
 
   // --- menús: flechas y Espacio, números, o ratón
 

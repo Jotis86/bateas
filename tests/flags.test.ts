@@ -16,10 +16,10 @@ describe('banderas', () => {
     const doc = readFileSync('docs/fuentes.md', 'utf8');
     for (const f of tab('comunidades')) expect(doc, f.name).toContain(`| ${f.name} |`);
   });
-  it('hay al menos 16 frikis, la mitad desde el principio, y toda bloqueada dice cómo ganarla', () => {
+  it('hay al menos 16 frikis, unas diez desde el principio, y toda bloqueada dice cómo ganarla', () => {
     const l = tab('frikis'), locked = l.filter((f) => f.how);
     expect(l.length).toBeGreaterThanOrEqual(16);
-    expect(locked).toHaveLength(l.length / 2);
+    expect(l.length - locked.length).toBeGreaterThanOrEqual(10);
     expect(locked.map((f) => f.id).sort()).toEqual([...EARNABLE].sort());
     expect(new Set(FLAGS.map((f) => f.id)).size).toBe(FLAGS.length);
   });

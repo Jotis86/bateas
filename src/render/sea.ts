@@ -1,6 +1,9 @@
 import * as T from 'three';
 import { BOUNDS, shore } from '../sim/coast';
 
+/** Bruma normal, y la niebla cerrada del fin del mapa: desde la cámara se ve el barco y poco más. */
+export const FOG = { near: 13, far: 34 }, THICK = { near: 1.5, far: 5 };
+
 /** Lo que comparten mar y cielo. */
 export const air = {
   t: { value: 0 },
@@ -13,8 +16,10 @@ export const air = {
   /** Lo cerca que está el frente de nubes, 0 a 1. */
   bank: { value: 0 },
   haze: { value: new T.Color('#cdeaf0') },
+  /** Niebla del fin del mapa, 0 a 1, y desde dónde y hasta dónde se ve. */
+  mist: { value: 0 },
+  sight: { value: new T.Vector2(FOG.near, FOG.far) },
 };
-export const FOG = { near: 13, far: 34 };
 
 const NOISE = 'float n(vec2 q){return sin(q.x*1.7+sin(q.y*1.3+t*.3))*sin(q.y*1.9+sin(q.x*1.1-t*.25));}';
 
@@ -22,7 +27,7 @@ const SEA_VERTEX = `attribute float d;varying float D;varying vec3 w;
 void main(){D=d;w=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
 // Color, brillos, orilla y agua roja son los de la maqueta; se añade lo que pide verlo de cerca:
 // rizo fino, reflejo del cielo, borreguillos, línea del frente y bruma.
-const SEA_FRAGMENT = `uniform float t,front,hint,gloom;uniform vec3 haze;varying float D;varying vec3 w;${NOISE}
+const SEA_FRAGMENT = `uniform float t,front,hint,gloom;uniform vec3 haze;uniform vec2 sight;varying float D;varying vec3 w;${NOISE}
 void main(){vec2 p=w.xz;vec3 v=cameraPosition-w;float far=length(v);float near=1.-smoothstep(3.,13.,far);
 vec3 c=mix(vec3(.36,.78,.76),vec3(.07,.55,.60),smoothstep(0.,.9,D));c=mix(c,vec3(.03,.39,.47),smoothstep(.8,5.,D));
 float s=sin(p.x*5.+p.y*8.+t*1.1+2.*n(p*.8))*n(p*2.3+t*.1);c+=.07*smoothstep(.55,.95,s);
@@ -37,7 +42,7 @@ c=mix(c,vec3(.20,.31,.36),.62*gloom);
 vec2 k=p*mat2(.94,.34,-.34,.94);float swell=n(k*vec2(3.1,1.3)+vec2(-t*.8,0.));c+=gloom*.05*swell;
 float crest=.62*swell+.5*n(k*vec2(11.,4.)+vec2(-t*1.4,t*.2))+.42*n(k*vec2(29.,13.)-t*.6);c=mix(c,vec3(.86,.93,.94),gloom*.8*smoothstep(.74,.98,crest));
 float flat_=1.-abs(normalize(v).y);c=mix(c,haze,.42*pow(flat_,5.));
-c=mix(c,haze,smoothstep(${FOG.near.toFixed(1)},${FOG.far.toFixed(1)},far));gl_FragColor=vec4(c,1.);}`;
+c=mix(c,haze,smoothstep(sight.x,sight.y,far));gl_FragColor=vec4(c,1.);}`;
 
 export function makeSea(): T.Mesh {
   // sigue más allá del mapa para que no se vea dónde acaba
@@ -48,10 +53,19 @@ export function makeSea(): T.Mesh {
   const a = g.attributes.position, d = new Float32Array(a.count);
   for (let i = 0; i < a.count; i++) d[i] = Math.abs(shore(a.getX(i), a.getZ(i)));
   g.setAttribute('d', new T.BufferAttribute(d, 1));
-  return new T.Mesh(g, new T.ShaderMaterial({ uniforms: air, vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT }));
+  const mat = new T.ShaderMaterial({ uniforms: air, vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT });
+  // y más mar alrededor, liso, hasta perderse en la bruma: desde fuera de las Cíes se veía el corte
+  const W = west - out, E = east + out, N = north - out, S = south + out, far = 60, p: number[] = [];
+  for (const [a, b, c, e] of [[W - far, N - far, E + far, N], [W - far, S, E + far, S + far], [W - far, N, W, S], [E, N, E + far, S]]) p.push(a, 0.002, b, a, 0.002, e, c, 0.002, e, a, 0.002, b, c, 0.002, e, c, 0.002, b);
+  const rim = new T.BufferGeometry();
+  rim.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  rim.setAttribute('d', new T.Float32BufferAttribute(new Array(p.length / 3).fill(6), 1));
+  const sea = new T.Mesh(g, mat);
+  sea.add(new T.Mesh(rim, mat));
+  return sea;
 }
 
-const SKY_FRAGMENT = `uniform float t,gloom,bank,hint;uniform vec3 haze;varying vec3 q;
+const SKY_FRAGMENT = `uniform float t,gloom,bank,hint,mist;uniform vec3 haze;varying vec3 q;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float v(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float m(vec2 p){return .5*v(p)+.3*v(p*2.1+7.)+.2*v(p*4.3+3.);}
@@ -64,6 +78,8 @@ float top=bank*(.10+.42*bank)*side;float edge=top+.07*(m(vec2(a*5.,t*.03))-.5)+.
 float body=smoothstep(edge+.012,edge-.02,d.y)*step(.01,bank)*side;
 vec3 dark=mix(vec3(.24,.32,.38),vec3(.42,.51,.56),smoothstep(edge-.16,edge,d.y)*m(vec2(a*9.,y*22.)));
 c=mix(c,dark,.93*body);
+// la niebla tapa también el cielo: ni horizonte ni nubes
+c=mix(c,haze*(1.+.05*mist*(m(d.xz*3./(y+.5)+vec2(t*.03,0.))-.5)),smoothstep(0.,.75,mist));
 gl_FragColor=vec4(c,1.);}`;
 
 export function makeSky(): T.Mesh {

@@ -189,4 +189,18 @@ export const FRIKIS: Friki[] = [
     fill(g, 'M126 58H174V68H126Z', INK); fill(g, 'M134 32H166V58H134Z', '#ffe9a8'); fill(g, 'M128 32L150 12 172 32Z', '#c62a1c');
     fill(g, 'M60 184C90 160 210 160 240 184V200H60Z', '#3f5a4a'); wave(g, 182, '#0e7c86');
   } },
+  { id: 'findomundo', name: 'Fin do Mundo', how: 'Insiste donde se acaba el mapa', draw: (g) => {
+    bg(g, '#20394a');
+    // el sol se cae por el borde
+    dot(g, 206, 92, 40, GOLD); g.fillStyle = '#e2603a'; g.fillRect(160, 100, 92, 5); g.fillRect(160, 113, 92, 6);
+    fill(g, 'M0 122H214Q232 122 232 142V200H0Z', '#0e7c86');
+    line(g, 'M16 140H92M120 146H196M36 162H150M10 182H70M112 180H206', '#5cc7c4', 5);
+    for (const [x, h] of [[242, 34], [256, 20], [270, 38], [285, 24]]) line(g, `M${x} 132V${132 + h}`, '#5cc7c4', 5);
+    // tentáculo con un barquito de papel en la punta
+    line(g, 'M70 206C48 158 60 104 92 82C122 62 148 78 140 100C134 116 112 112 114 98', '#7d2f3f', 27);
+    line(g, 'M70 206C48 158 60 104 92 82C122 62 148 78 140 100C134 116 112 112 114 98', '#b8485a', 19);
+    for (const [x, y, r] of [[69, 178, 6], [66, 154, 5.500], [70, 130, 5], [81, 108, 4.500], [97, 93, 4]]) { dot(g, x, y, r, CREAM); dot(g, x, y, r * 0.45, '#7d2f3f'); }
+    at(g, 104, 48, -0.16, 1, () => { fill(g, 'M-40-2H40L24 18H-24Z', '#fff'); fill(g, 'M-20-2L0-30 20-2Z', '#dfe6e8'); line(g, 'M-40-2H40', '#aeb9be', 3); });
+    text(g, 'E DESPOIS, NADA', 190, 193, 19, CREAM);
+  } },
 ];

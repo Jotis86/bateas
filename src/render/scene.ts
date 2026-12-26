@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { X, Y } from '../sim/coast';
+import { X, Y, shore } from '../sim/coast';
 import { RAFTS, ZONES } from '../sim/places';
 import type { Sim } from '../sim/sim';
 import type { Look } from '../look';
@@ -7,13 +7,15 @@ import { Boat, Wake } from './boat';
 import { box, fuse, painted, tint, tube } from './kit';
 import { makeLand, raftGeometry } from './land';
 import { ground } from './relief';
-import { FOG, air, makeRain, makeSea, makeSky } from './sea';
+import { mist } from '../sim/edge';
+import { Abyss } from './abyss';
+import { FOG, THICK, air, makeRain, makeSea, makeSky } from './sea';
 import { Underwater, isUnder } from './underwater';
 
 // La maqueta usa three r128, sin gestión de color: así los tonos salen iguales.
 T.ColorManagement.enabled = false;
 
-const CLEAR = new T.Color('#cdeaf0'), DARK = new T.Color('#83989f'), PLAIN = new T.Color('#ffffff');
+const CLEAR = new T.Color('#cdeaf0'), DARK = new T.Color('#83989f'), MURK = new T.Color('#c3d0d2'), PLAIN = new T.Color('#ffffff');
 
 export interface Pose { x: number; z: number; heading: number }
 
@@ -30,6 +32,10 @@ export class View {
   private rain = makeRain();
   private land = makeLand(matchMedia('(pointer:coarse)').matches);
   private level = 0;
+  private abyss = new Abyss();
+  /** Lo que asoma en el fin del mapa: por dónde va, de 0 a 1; null si no hay nadie. */
+  omen: number | null = null;
+  private lair: { x: number; z: number; face: number } | null = null;
   private light = new T.HemisphereLight('#ffffff', '#7fa58c', 0.62 * Math.PI);
   private sun = new T.DirectionalLight('#fff1d6', 0.75 * Math.PI);
   private rafts = new T.InstancedMesh(raftGeometry(), painted(), RAFTS.length);
@@ -69,7 +75,7 @@ export class View {
     this.sun.shadow.bias = -0.001;
     this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 70 });
-    S.add(makeSky(), makeSea(), this.land.group, this.light, this.sun, this.boat.group, this.wake.mesh, this.rain);
+    S.add(makeSky(), makeSea(), this.land.group, this.light, this.sun, this.boat.group, this.wake.mesh, this.rain, this.abyss.group);
     this.addZones();
 
     const size = () => {
@@ -148,7 +154,7 @@ export class View {
   }
 
   /** Cielo, mar y luz según el parte: nubes desde el oeste antes del temporal y manchas antes de la marea. */
-  private weather(sim: Sim, dt: number) {
+  private weather(sim: Sim, dt: number, x: number, z: number) {
     const go = (u: { value: number }, to: number, rate: number) => { u.value += (to - u.value) * (this.fresh ? 1 : 1 - Math.exp(-rate * dt)); };
     const q = sim.storm, near = q ? Math.min(1, (sim.time - q.warnAt) / (q.start - q.warnAt)) : 0;
     go(air.bank, q ? 0.25 + 0.75 * near : 0, 0.9);
@@ -157,10 +163,28 @@ export class View {
     go(air.hint, w, 0.8);
     air.front.value = sim.front;
     const g = air.gloom.value;
-    air.haze.value.copy(CLEAR).lerp(DARK, g);
+    go(air.mist, mist(x, z), 2.5);
+    air.haze.value.copy(CLEAR).lerp(DARK, g).lerp(MURK, 0.75 * air.mist.value * (1 - 0.6 * g));
+    this.fogTo(air.mist.value);
     this.scene.fog!.color.copy(air.haze.value);
     this.light.intensity = (0.62 - 0.16 * g) * Math.PI;
     this.sun.intensity = (0.75 - 0.55 * g) * Math.PI;
+  }
+
+  /** Cierra la niebla: `m` va de 0 (bruma de siempre) a 1. */
+  private fogTo(m: number) {
+    const near = FOG.near * (THICK.near / FOG.near) ** m, far = FOG.far * (THICK.far / FOG.far) ** m;
+    Object.assign(this.scene.fog as T.Fog, { near, far });
+    air.sight.value.set(near, far);
+  }
+  /** Sitio para que asome: delante de la cámara, a un lado del barco y en agua. */
+  private findLair(x: number, z: number) {
+    const h = this.camHeading, fx = Math.cos(h), fz = -Math.sin(h);
+    for (const [f, s] of [[1.75, 0.2], [1.75, -0.5], [1.3, 0.7], [1.3, -0.7], [0.9, 0]]) {
+      const p = { x: x + fx * f - fz * s, z: z + fz * f + fx * s, face: h - Math.PI / 2 };
+      if (shore(p.x, p.z) > 0.35) return p;
+    }
+    return null;
   }
 
   /** Escena submarina del arranque: `t` va de 0 a 1. */
@@ -196,7 +220,9 @@ export class View {
   renderShow(sim: Sim, dt: number, calm: boolean) {
     if (!calm) { air.t.value += dt; this.spin += dt * 0.3; }
     const t = air.t.value, { x, z } = View.STAGE, w = innerWidth, h = innerHeight, tall = w < h;
-    for (const u of [air.bank, air.gloom, air.hint]) u.value = 0;
+    for (const u of [air.bank, air.gloom, air.hint, air.mist]) u.value = 0;
+    this.fogTo(0);
+    this.abyss.group.visible = false;
     air.front.value = -99;
     air.haze.value.copy(CLEAR);
     this.scene.fog!.color.copy(CLEAR);
@@ -230,9 +256,10 @@ export class View {
   /** Foto del barco para la tarjeta, al tamaño pedido. */
   photo(sim: Sim, look: Look, w: number, h: number, tall: boolean): HTMLCanvasElement {
     const out = Object.assign(document.createElement('canvas'), { width: w, height: h }), ratio = this.renderer.getPixelRatio(), { x, z } = View.STAGE;
-    const cam = new T.PerspectiveCamera(tall ? 40 : 34, w / h, 0.05, 140), { bank, gloom, hint, front, haze } = air, old = [bank.value, gloom.value, hint.value, front.value], fog = haze.value.clone();
-    const hidden = [this.rain, this.marker, this.wake.mesh].map((o) => [o, o.visible] as const);
-    bank.value = gloom.value = hint.value = 0;
+    const cam = new T.PerspectiveCamera(tall ? 40 : 34, w / h, 0.05, 140), { bank, gloom, hint, front, haze } = air, old = [bank.value, gloom.value, hint.value, front.value], thick = air.mist.value, fog = haze.value.clone();
+    const hidden = [this.rain, this.marker, this.wake.mesh, this.abyss.group].map((o) => [o, o.visible] as const);
+    bank.value = gloom.value = hint.value = air.mist.value = 0;
+    this.fogTo(0);
     front.value = -99;
     haze.value.copy(CLEAR);
     this.scene.fog!.color.copy(CLEAR);
@@ -258,6 +285,8 @@ export class View {
     this.renderer.setPixelRatio(ratio);
     this.size();
     [bank.value, gloom.value, hint.value, front.value] = old;
+    air.mist.value = thick;
+    this.fogTo(thick);
     haze.value.copy(fog);
     for (const [o, v] of hidden) o.visible = v;
     return out;
@@ -279,7 +308,7 @@ export class View {
   render(sim: Sim, pose: Pose, goal: { x: number; z: number }, dt: number, calm: boolean): boolean {
     if (!calm) air.t.value += dt;
     const t = air.t.value, { x, z, heading } = pose;
-    this.weather(sim, dt);
+    this.weather(sim, dt, x, z);
     if (isUnder(sim.task)) {
       this.under.renderTask(this.renderer, sim, sim.task, dt, calm);
       return true;
@@ -326,6 +355,14 @@ export class View {
     this.look.set(x + fx * ahead + this.aimAt.x, 0, z + fz * ahead + this.aimAt.y);
     this.camera.position.set(x - fx * back, 0.62 * back + Math.max(0, this.camLift), z - fz * back);
     this.camera.lookAt(this.look);
+    if (this.omen === null) this.lair = null;
+    else {
+      // sigue despacio a la cámara, para que un golpe de timón no lo saque de cuadro
+      const to = this.findLair(x, z);
+      if (!this.lair) this.lair = to;
+      else if (to) { const k = 1 - Math.exp(-0.9 * dt); this.lair.x += (to.x - this.lair.x) * k; this.lair.z += (to.z - this.lair.z) * k; this.lair.face += Math.atan2(Math.sin(to.face - this.lair.face), Math.cos(to.face - this.lair.face)) * k; }
+    }
+    this.abyss.update(air.mist.value, air.haze.value, { x, z }, this.camera, t, this.lair && this.omen !== null ? { ...this.lair, p: this.omen } : null, calm);
     this.fresh = false;
     this.land.update(this.camera.position, pose, calm, this.level);
     this.renderer.render(this.scene, this.camera);
