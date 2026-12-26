@@ -42,8 +42,8 @@ export class Hud {
         <div id="hold"></div>
         <div class="bar" id="fill"><i></i></div>
       </section>
-      <section class="box" id="goal"><small>Objetivo</small><p id="goaltext"></p></section>
-      <section class="box" id="alerts" hidden></section>
+      <div id="side"><section class="box" id="goal"><small>Objetivo</small><p id="goaltext"></p></section>
+      <section class="box" id="alerts" hidden></section></div>
       <section class="box" id="right"><p id="legend"><b class="o"></b>Tu batea <b class="d"></b>Vecina <b class="p"></b>Puerto <i>✕</i>Cerrado</p></section>
       <div id="arrow" hidden><svg viewBox="0 0 40 40" width="44" height="44"><path d="M4 8l32 12L4 32l8-12z" fill="#ffb000" stroke="#0b2b33" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
       <div id="toast" aria-live="polite"></div>
