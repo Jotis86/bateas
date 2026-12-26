@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
 import { BOUNDS, shore, shoreNormal } from './coast';
+import { OPEN_SEA, exposure, front, schedule, type Storm, type Tide } from './events';
 import { PORTS, RAFTS, ZONES, pushOut, raftDistance, type PortDef } from './places';
 import { between, makeRng, type Rng } from './rng';
 
@@ -14,9 +15,13 @@ export interface Input {
   action: boolean;
 }
 
-export type TaskKind = 'sow' | 'split' | 'harvest';
+/** Las que piden las vecinas; el resto son sólo tuyas. */
+export type JobKind = 'sow' | 'split' | 'harvest';
+export type TaskKind = JobKind | 'sample' | 'reinforce';
+export type CrewTask = JobKind | 'reinforce';
+export type Variant = 'normal' | 'rush' | 'heavy' | 'rough';
 export type Buyer = 'depurator' | 'cannery';
-export type Upgrade = 'motor' | 'hold' | 'raft';
+export type Upgrade = 'motor' | 'hold' | 'raft' | 'crane';
 
 export interface Raft {
   spot: number;
@@ -29,18 +34,29 @@ export interface Raft {
   /** Parte del mejillón que sigue en las cuerdas, 0 a 1. */
   stock: number;
   ropes: number;
+  /** Lo que aguanta el refuerzo para el próximo temporal, 0 a 1. */
+  reinforced: number;
   warned: boolean;
 }
-export interface Job { id: number; spot: number; task: TaskKind; pay: number; expires: number }
+export interface Job { id: number; spot: number; task: JobKind; variant: Variant; pay: number; expires: number }
+export interface Contract { port: number; kg: number; delivered: number; bonus: number; /** Último instante para entregar. */ until: number }
 export interface Port { def: PortDef; factor: Record<Buyer, number> }
-export interface Lot { zone: number; size: number; kg: number }
+export interface Lot {
+  zone: number;
+  size: number;
+  kg: number;
+  /** Cuándo se cosechó: decide si llegó a coger toxina. */
+  time: number;
+}
+export type Risk = 'low' | 'medium' | 'high';
 
-export interface Lift { t: number; lo: number; hi: number }
-interface TaskBase { score: number; job: Job | null; raft: Raft | null }
-export interface SowTask extends TaskBase { kind: 'sow'; t: number; hits: (number | null)[] }
-export interface SplitTask extends TaskBase { kind: 'split'; t: number; rope: number; cuts: number[]; scores: number[] }
+export interface Lift { t: number; lo: number; hi: number; /** Centro y ancho de la zona buena sin mala mar. */ mid: number; width: number }
+interface TaskBase { score: number; job: Job | null; raft: Raft | null; /** Mala mar: las marcas bailan. */ rough: boolean }
+export interface SowTask extends TaskBase { kind: 'sow' | 'reinforce'; t: number; beats: number[]; hits: (number | null)[] }
+export interface SplitTask extends TaskBase { kind: 'split'; t: number; /** Posición de la cuchilla, 0 a 1. */ at: number; rope: number; cuts: number[]; scores: number[] }
 export interface HarvestTask extends TaskBase { kind: 'harvest'; lift: Lift | null; streak: number; left: number; scores: number[] }
-export type Task = SowTask | SplitTask | HarvestTask;
+export interface SampleTask extends TaskBase { kind: 'sample'; t: number }
+export type Task = SowTask | SplitTask | HarvestTask | SampleTask;
 
 /** Dónde estás amarrado. Mientras haya amarre sin tarea, el reloj no corre. */
 export type Spot = { kind: 'port'; index: number } | { kind: 'raft'; index: number } | { kind: 'job'; id: number };
@@ -60,6 +76,26 @@ export type SimEvent =
   | { type: 'credit'; amount: number }
   | { type: 'splitLate'; raft: number }
   | { type: 'overripe'; raft: number }
+  | { type: 'tideWarning'; chance: number }
+  | { type: 'tideStart' }
+  | { type: 'falseAlarm' }
+  | { type: 'closed'; zone: number }
+  | { type: 'reopened'; zone: number }
+  | { type: 'sampled'; bad: boolean; chance: number }
+  | { type: 'rejected'; kg: number; money: number }
+  | { type: 'analysisOk' }
+  | { type: 'dumped'; kg: number }
+  | { type: 'stormWarning' }
+  | { type: 'storm' }
+  | { type: 'stormOver'; saved: number; lost: number }
+  | { type: 'offer' }
+  | { type: 'jobOpen'; variant: Variant }
+  | { type: 'signed' }
+  | { type: 'delivered'; kg: number; money: number }
+  | { type: 'contractDone'; bonus: number }
+  | { type: 'contractLate' }
+  | { type: 'crew'; task: CrewTask }
+  | { type: 'thinned'; gain: number }
   | { type: 'bump' }
   | { type: 'finalWarning' }
   | { type: 'over' };
@@ -67,6 +103,7 @@ export type SimEvent =
 const C = CONFIG;
 export const DURATION = C.time.months * C.time.secondsPerMonth;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const pickIn = (rng: Rng, [a, b]: readonly [number, number]) => between(rng, a, b);
 const mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
 /** 1 si aciertas, 0 si te vas de `miss`, y lineal entre medias. */
 const quality = (error: number, perfect: number, miss: number) => clamp(1 - (error - perfect) / (miss - perfect), 0, 1);
@@ -124,13 +161,28 @@ export class Sim {
   moored: Spot | null = null;
   motor = false;
   bigHold = false;
-  /** Tareas que ya has hecho en lo tuyo: las vecinas sólo te piden de ésas. */
-  learned = new Set<TaskKind>();
+  /** Tareas que ya has hecho en lo tuyo. */
+  learned = new Set<JobKind>();
   boat = { x: PORTS[0].x, z: PORTS[0].z, heading: Math.PI / 2, vx: 0, vz: 0 };
-  stats = { harvests: 0, sales: 0, soldKg: 0, canneryKg: 0, soldMoney: 0, jobs: 0, jobMoney: 0, spent: 0 };
+  stats = { contracts: 0, contractMoney: 0, ropesLost: 0, jobsOffered: 0, rejected: 0, analysed: 0, dumpedKg: 0, samples: 0, harvests: 0, sales: 0, soldKg: 0, canneryKg: 0, soldMoney: 0, jobs: 0, jobMoney: 0, spent: 0 };
   readonly seed: number;
+  /** Avisos y episodios de marea roja de la partida. Lo que no ha pasado aún no se enseña. */
+  readonly tides: Tide[];
+  readonly storms: Storm[];
+  /** Oferta del mes de la conservera y contrato firmado: uno como máximo. */
+  offer: Contract | null = null;
+  contract: Contract | null = null;
+  crane = false;
+  crew: CrewTask | null = null;
+  closed: boolean[] = ZONES.map(() => false);
+  /** Edad y kilos de cada cuerda izada, para medir estrategias. */
+  readonly log: { size: number; kg: number }[] = [];
+  private belief = 0;
 
   private rng: Rng;
+  private prices: Rng;
+  private chores: Rng;
+  private luck: Rng;
   private events: SimEvent[] = [];
   private wasAction = false;
   private cooldown = 0;
@@ -141,9 +193,14 @@ export class Sim {
 
   constructor(seed: number) {
     this.seed = seed;
+    // un azar por asunto: dos estrategias con la misma semilla viven los mismos meses
     this.rng = makeRng(seed);
+    this.prices = makeRng(seed ^ 0x51f15e);
+    this.chores = makeRng(seed ^ 0x2c9277);
+    this.luck = makeRng(seed ^ 0x7a3d11);
+    ({ tides: this.tides, storms: this.storms } = schedule(makeRng(seed ^ 0x1b873593), DURATION));
     const raft = (spot: number, size: number): Raft => ({
-      spot, age: size, size, stock: size ? 1 : 0, ropes: size ? C.raft.ropes : 0, warned: false,
+      spot, age: size, size, stock: size ? 1 : 0, ropes: size ? C.raft.ropes : 0, reinforced: 0, warned: false,
       stage: !size ? 'empty' : size < C.cycle.splitFrom ? 'cria' : 'engorde',
     });
     this.rafts = [raft(OWN_SPOTS[0], C.start.ready), raft(OWN_SPOTS[1], 0), raft(OWN_SPOTS[2], C.start.half)];
@@ -184,14 +241,86 @@ export class Sim {
     return { kg, money };
   }
 
+  unlocked(k: keyof typeof C.unlock) { return this.month >= C.unlock[k]; }
+
+  // --- marea roja: lo que se puede saber
+
+  /** Aviso o episodio en curso. */
+  get tide(): Tide | null { return this.tides.find((t) => this.time >= t.warnAt && this.time < Math.max(t.end, t.start)) ?? null; }
+  /** ¿Ya se ha tomado muestra en este aviso? */
+  sampled = false;
+  get front() { return Math.max(OPEN_SEA, ...this.tides.map((t) => front(t, this.time))); }
+
+  /** Probabilidad conocida de que este aviso acabe cerrando un polígono. */
+  zoneRisk(zone: number): number {
+    const t = this.tide;
+    if (!t) return 0;
+    if (this.closed[zone]) return 1;
+    if (this.time < t.start) return this.belief * exposure(zone);
+    if (this.receding || !t.real || (t.closes[zone] && this.time >= t.closes[zone]!.from)) return 0;
+    return exposure(zone, front(t, this.time));
+  }
+  /** El frente ya se retira: no cerrará nada más. */
+  get receding(): boolean {
+    const t = this.tide;
+    return !!t && t.real && this.time > t.start + (t.advance * (t.reach + 14)) / 28;
+  }
+  /** ¿Lleva toxina de verdad? No se enseña: se descubre en puerto. */
+  private toxic(l: Lot): boolean {
+    return this.tides.some((t) => {
+      const c = t.closes[l.zone];
+      return !!c && l.time > c.from - C.tide.toxicLead && l.time < c.to;
+    });
+  }
+  /** Riesgo estimado de un lote, 0 a 1, sólo con lo que ya se sabe. */
+  lotRisk(l: Lot): number {
+    const seen = this.tides.filter((t) => this.time >= t.warnAt);
+    let risk = 0;
+    for (const t of seen) {
+      const c = t.closes[l.zone];
+      if (c && this.time >= c.from) risk = Math.max(risk, l.time > c.from - C.tide.toxicLead ? 1 : 0);
+      else if (t === this.tide && l.time > t.warnAt - C.tide.toxicLead) risk = Math.max(risk, this.zoneRisk(l.zone) * 0.8);
+    }
+    return risk;
+  }
+  riskLevel(v: number): Risk { return v >= C.analysis.high ? 'high' : v >= C.analysis.medium ? 'medium' : 'low'; }
+  /** Probabilidad de que rechacen la bodega, con lo que se sabe. */
+  rejectRisk(cargo: Lot[] = this.cargo): number {
+    const kg = cargo.reduce((q, l) => q + l.kg, 0);
+    return kg ? this.rejection(cargo.reduce((q, l) => q + l.kg * this.lotRisk(l), 0) / kg) : 0;
+  }
+  private rejection(share: number) { return share <= 0 ? 0 : Math.min(C.analysis.max, 1 - (1 - share) ** C.analysis.exponent); }
+
   /** Tareas que admite ahora una batea tuya. */
   tasksFor(r: Raft): TaskKind[] {
-    if (r.stage === 'empty') return ['sow'];
     const list: TaskKind[] = [];
-    if (r.stage === 'cria' && r.age >= C.cycle.splitFrom && r.size < C.cycle.canneryFrom) list.push('split');
-    if (r.size >= C.cycle.canneryFrom) list.push('harvest');
+    if (this.tide && this.belief > 0 && this.belief < 1 && !this.sampled && this.unlocked('sample')) list.push('sample');
+    if (this.stormComing && r.stage !== 'empty' && !r.reinforced) list.push('reinforce');
+    if (r.stage === 'empty') return this.unlocked('sow') ? ['sow', ...list] : list;
+    if (r.size >= C.cycle.canneryFrom && !this.closed[RAFTS[r.spot].zone]) list.unshift('harvest');
+    if (r.stage === 'cria' && r.age >= C.cycle.splitFrom && r.size < C.cycle.canneryFrom && this.unlocked('split')) list.unshift('split');
     return list;
   }
+
+  // --- temporal
+  get storm(): Storm | null { return this.storms.find((q) => this.time >= q.warnAt && this.time < q.end) ?? null; }
+  get stormComing() { const q = this.storm; return !!q && this.time < q.start; }
+  get stormy() { const q = this.storm; return !!q && this.time >= q.start; }
+  /** Cuerdas que perdería una batea con el temporal que viene. */
+  stormLoss(r: Raft): number {
+    if (r.stage === 'empty') return 0;
+    const S = C.storm, x = clamp((RAFTS[r.spot].x + 7) / 18, 0, 1);
+    const n = Math.max(1, Math.round(r.ropes * (S.lossMouth + (S.lossInner - S.lossMouth) * x)));
+    return Math.min(r.ropes - 1, Math.round(n * (1 - r.reinforced)));
+  }
+
+  /** Lo que serviría ahora para el contrato. */
+  contractKg(c: Contract | null = this.contract): number {
+    if (!c) return 0;
+    const kg = this.cargo.reduce((q, l) => q + (this.fits(l.size) ? l.kg : 0), 0);
+    return Math.min(kg, c.kg - c.delivered);
+  }
+  fits(size: number) { return size >= C.contract.sizeFrom && size < C.contract.sizeTo; }
 
   /** Valor de lo que queda en una batea a precio medio del mejor comprador que lo quiera. */
   raftValue(r: Raft, size = r.size): number {
@@ -210,6 +339,7 @@ export class Sim {
 
   upgradeCost(u: Upgrade): number | null {
     if (u === 'motor') return this.motor ? null : C.upgrades.motor.cost;
+    if (u === 'crane') return this.crane ? null : C.upgrades.crane.cost;
     if (u === 'hold') return this.bigHold ? null : C.upgrades.hold.cost;
     return C.upgrades.raft.costs[this.rafts.length - 3] ?? null;
   }
@@ -237,10 +367,20 @@ export class Sim {
   /** Lo que esté pulsado al volver de un menú no cuenta hasta que se suelte. */
   ignoreHeld() { this.wasAction = true; }
 
+  /** Al dejar una cosecha temprana a medias, lo que queda engorda más. */
+  private thin(t: Task | null) {
+    if (t?.kind !== 'harvest' || !t.raft || !t.raft.ropes || t.raft.size >= C.cycle.depuratorFrom || !t.scores.length) return;
+    const gain = t.scores.length * C.raft.thinGain;
+    t.raft.stock = Math.max(t.raft.stock, Math.min(C.raft.thinMax, t.raft.stock + gain));
+    this.events.push({ type: 'thinned', gain });
+  }
+
   castOff() {
+    this.thin(this.task);
     if (!this.moored) return;
     this.moored = null;
     this.task = null;
+    this.passed = null;
     this.events.push({ type: 'cast' });
   }
 
@@ -255,9 +395,16 @@ export class Sim {
       return false;
     }
     if (raft && kind === 'sow') this.pay(C.raft.seedCost);
-    const base: TaskBase = { score: 0, job, raft };
-    if (kind === 'sow') this.task = { ...base, kind, t: 0, hits: Array(C.sow.beats).fill(null) };
-    else if (kind === 'split') this.task = { ...base, kind, t: -C.split.pause, rope: 0, cuts: [], scores: [] };
+    if (kind === 'sample') this.pay(C.sample.cost);
+    if (kind === 'reinforce') this.pay(C.storm.reinforceCost);
+    const base: TaskBase = { score: 0, job, raft, rough: this.stormy || job?.variant === 'rough' };
+    if (kind === 'sow' || kind === 'reinforce') {
+      const n = kind === 'sow' ? C.sow.beats : C.storm.beats;
+      const beats = Array.from({ length: n }, (_, i) => C.sow.lead + i * C.sow.interval + (base.rough && i ? between(this.rng, -1, 1) * C.rough.beat : 0));
+      this.task = { ...base, kind, t: 0, beats, hits: beats.map(() => null) };
+    }
+    else if (kind === 'sample') this.task = { ...base, kind, t: 0 };
+    else if (kind === 'split') this.task = { ...base, kind, t: -C.split.pause, at: 0, rope: 0, cuts: [], scores: [] };
     else this.task = { ...base, kind, lift: null, streak: 0, left: job ? C.jobs.ropes : raft!.ropes, scores: [] };
     this.cooldown = 0;
     this.wasAction = true;
@@ -267,32 +414,112 @@ export class Sim {
   sellTo(buyer: Buyer): boolean {
     if (this.moored?.kind !== 'port') return false;
     const port = this.moored.index, { kg, money } = this.quote(port, buyer);
-    if (kg <= 0) return false;
+    if (kg <= 0 || !this.passAnalysis()) return false;
     this.cargo = this.cargo.filter((l) => basePrice(l.size, buyer) <= 0);
+    this.passed = this.cargo;
     this.earn(money);
-    this.stats.sales++;
-    this.stats.soldKg += kg;
-    if (buyer === 'cannery') this.stats.canneryKg += kg;
-    this.stats.soldMoney += money;
+    this.book(buyer, kg, money);
     this.events.push({ type: 'sold', buyer, kg, money });
-    this.openJobs();
     return true;
+  }
+
+  /** Análisis de la bodega entera. Sin sospecha no hay análisis; si sale mal, se pierde todo. */
+  private passAnalysis(): boolean {
+    const suspect = this.cargo.some((l) => this.lotRisk(l) > 0 || this.toxic(l));
+    if (!suspect || this.passed === this.cargo) return true;
+    this.stats.analysed++;
+    const kg = this.cargoKg, bad = this.cargo.reduce((q, l) => q + (this.toxic(l) ? l.kg : 0), 0);
+    if (this.luck() < this.rejection(bad / kg)) {
+      const money = this.cargo.reduce((q, l) => q + l.kg * Math.max(basePrice(l.size, 'depurator'), basePrice(l.size, 'cannery')), 0);
+      this.stats.rejected++;
+      this.cargo = [];
+      this.events.push({ type: 'rejected', kg, money });
+      return false;
+    }
+    this.events.push({ type: 'analysisOk' });
+    return true;
+  }
+  /** Bodega que ya pasó el análisis en esta visita. */
+  private passed: Lot[] | null = null;
+
+  /** Tirar un lote por la borda. */
+  dump(index: number) {
+    const [l] = this.cargo.splice(index, 1);
+    if (!l) return;
+    this.stats.dumpedKg += l.kg;
+    this.events.push({ type: 'dumped', kg: l.kg });
   }
 
   buy(u: Upgrade): boolean {
     const cost = this.upgradeCost(u);
-    if (this.moored?.kind !== 'port' || cost === null || this.money < cost) return false;
+    if (this.moored?.kind !== 'port' || !this.unlocked('upgrades') || cost === null || this.money < cost) return false;
     this.money -= cost;
     this.stats.spent += cost;
     if (u === 'motor') this.motor = true;
     else if (u === 'hold') this.bigHold = true;
+    else if (u === 'crane') this.crane = true;
     else {
       const spot = OWN_SPOTS[this.rafts.length];
       this.jobs = this.jobs.filter((j) => j.spot !== spot);
-      this.rafts.push({ spot, stage: 'empty', age: 0, size: 0, stock: 0, ropes: 0, warned: false });
+      this.rafts.push({ spot, stage: 'empty', age: 0, size: 0, stock: 0, ropes: 0, reinforced: 0, warned: false });
     }
     this.events.push({ type: 'bought', upgrade: u });
     return true;
+  }
+
+  hire(task: CrewTask): boolean {
+    const cost = this.crew ? 0 : C.upgrades.crew.cost;
+    if (this.moored?.kind !== 'port' || !this.unlocked('crew') || this.crew === task || this.money < cost) return false;
+    this.money -= cost;
+    this.stats.spent += cost;
+    this.crew = task;
+    this.events.push({ type: 'crew', task });
+    return true;
+  }
+  private ease(task: TaskKind, job: Job | null) { return !job && this.crew === task ? C.upgrades.crew.ease : 1; }
+
+  sign(): boolean {
+    if (this.moored?.kind !== 'port' || !this.offer || this.contract) return false;
+    this.contract = this.offer;
+    this.offer = null;
+    this.events.push({ type: 'signed' });
+    return true;
+  }
+
+  /** Entrega para el contrato: se cobra el precio de la conservera y, al completarlo, la prima. */
+  deliver(): boolean {
+    const c = this.contract;
+    if (this.moored?.kind !== 'port' || !c || c.port !== this.moored.index || this.contractKg() <= 0 || !this.passAnalysis()) return false;
+    let need = c.kg - c.delivered, money = 0, kg = 0;
+    for (const l of this.cargo) {
+      if (!this.fits(l.size) || need <= 0) continue;
+      const take = Math.min(l.kg, need);
+      money += take * this.price(c.port, 'cannery', l.size);
+      l.kg -= take;
+      kg += take;
+      need -= take;
+    }
+    this.cargo = this.cargo.filter((l) => l.kg > 1);
+    this.passed = this.cargo;
+    c.delivered += kg;
+    this.earn(money);
+    this.book('cannery', kg, money);
+    this.events.push({ type: 'delivered', kg, money });
+    if (need <= 1) {
+      this.earn(c.bonus);
+      this.stats.soldMoney += c.bonus;
+      this.stats.contracts++;
+      this.stats.contractMoney += c.bonus + money;
+      this.contract = null;
+      this.events.push({ type: 'contractDone', bonus: c.bonus });
+    }
+    return true;
+  }
+  private book(buyer: Buyer, kg: number, money: number) {
+    this.stats.sales++;
+    this.stats.soldKg += kg;
+    this.stats.soldMoney += money;
+    if (buyer === 'cannery') this.stats.canneryKg += kg;
   }
 
   /** En puerto: salta al principio del mes que viene. */
@@ -346,6 +573,7 @@ export class Sim {
 
   private advanceTime(dt: number) {
     dt = Math.min(dt, DURATION - this.time);
+    const before = this.time;
     this.time += dt;
     this.rafts.forEach((r, i) => this.grow(r, i, dt / C.time.secondsPerMonth));
     if (!this.warned && this.timeLeft <= C.time.finalWarning) {
@@ -359,17 +587,79 @@ export class Sim {
       this.events.push({ type: 'over' });
       return;
     }
+    this.watchTides(before);
+    this.watchStorms(before);
+    if (this.contract && this.time > this.contract.until) {
+      this.contract = null;
+      this.events.push({ type: 'contractLate' });
+    }
     const month = Math.floor(this.time / C.time.secondsPerMonth + 1e-9);
     if (month !== this.month) {
       this.month = month;
       this.rollPrices();
       this.events.push({ type: 'month', month });
+      this.rollOffer();
     }
     const busy = this.task?.job?.id;
     this.jobs = this.jobs.filter((j) => j.expires > this.time || j.id === busy);
-    if (this.stats.sales && this.jobs.length < C.jobs.open && this.time >= this.nextJob) {
-      this.addJob();
-      this.nextJob = this.time + C.jobs.respawnSeconds;
+    if (this.unlocked('jobs') && !this.jobs.length && this.time >= this.nextJob && this.timeLeft > 30) this.addJob();
+  }
+
+  private rollOffer() {
+    // siempre los mismos números al azar, se firme o no: la oferta del mes no depende de quién juega
+    const K = C.contract, port = Math.floor(this.prices() * this.ports.length), kg = Math.round(between(this.prices, K.kg[0], K.kg[1]) / 500) * 500;
+    const months = Math.round(between(this.prices, K.months[0], K.months[1])), bonus = Math.round((kg * between(this.prices, K.bonus[0], K.bonus[1])) / 100) * 100;
+    this.offer = null;
+    if (!this.unlocked('contracts') || this.contract || this.month + months > C.time.months) return;
+    this.offer = { port, kg, delivered: 0, bonus, until: (this.month + months) * C.time.secondsPerMonth };
+    this.events.push({ type: 'offer' });
+  }
+
+  private watchStorms(before: number) {
+    const now = (t: number) => t > before && t <= this.time;
+    for (const q of this.storms) {
+      if (now(q.warnAt)) this.events.push({ type: 'stormWarning' });
+      if (now(q.start)) {
+        let lost = 0, saved = 0;
+        for (const r of this.rafts) {
+          const n = this.stormLoss(r);
+          if (r.stage !== 'empty') saved += this.stormLoss({ ...r, reinforced: 0 }) - n;
+          r.ropes -= n;
+          lost += n;
+          r.reinforced = 0;
+        }
+        this.stats.ropesLost += lost;
+        this.events.push({ type: 'storm' }, { type: 'stormOver', saved, lost });
+      }
+    }
+  }
+
+  private watchTides(before: number) {
+    const now = (t: number) => t > before && t <= this.time;
+    for (const t of this.tides) {
+      if (now(t.warnAt)) {
+        this.belief = t.chance;
+        this.sampled = false;
+        this.events.push({ type: 'tideWarning', chance: t.chance });
+      }
+      if (now(t.start)) {
+        this.belief = t.real ? 1 : 0;
+        this.events.push({ type: t.real ? 'tideStart' : 'falseAlarm' });
+      }
+      t.closes.forEach((c, zone) => {
+        if (!c) return;
+        if (now(c.from)) {
+          this.closed[zone] = true;
+          this.events.push({ type: 'closed', zone });
+          // nadie paga por izar en un polígono cerrado
+          this.jobs = this.jobs.filter((j) => j.task !== 'harvest' || RAFTS[j.spot].zone !== zone || j === this.task?.job);
+          if (this.task?.kind === 'harvest' && this.task.raft && RAFTS[this.task.raft.spot].zone === zone) this.castOff();
+        }
+        if (now(c.to)) {
+          this.closed[zone] = this.tides.some((q) => { const d = q.closes[zone]; return !!d && this.time >= d.from && this.time < d.to; });
+          if (!this.closed[zone]) this.events.push({ type: 'reopened', zone });
+        }
+      });
     }
   }
 
@@ -387,62 +677,87 @@ export class Sim {
   }
 
   private rollPrices() {
-    const roll = () => between(this.rng, C.market.factorMin, C.market.factorMax);
+    const roll = () => between(this.prices, C.market.factorMin, C.market.factorMax);
     for (const p of this.ports) p.factor = { depurator: roll(), cannery: roll() };
   }
 
   // --- encargos de vecinas
 
-  private openJobs() {
-    for (let i = this.jobs.length; i < C.jobs.open; i++) this.addJob();
-  }
-
   private addJob() {
-    const kinds = [...this.learned];
-    if (!kinds.length) return;
-    const taken = new Set([...this.jobs.map((j) => RAFTS[j.spot].zone)]);
-    const free = RAFTS.map((_, i) => i).filter((i) => RAFTS[i].berth && !OWN_SPOTS.includes(i) && !taken.has(RAFTS[i].zone));
-    const spot = free[Math.floor(this.rng() * free.length)], task = kinds[Math.floor(this.rng() * kinds.length)];
-    this.jobs.push({ id: this.jobId++, spot, task, pay: C.jobs.pay[task], expires: this.time + C.jobs.lifeMonths * C.time.secondsPerMonth });
+    const J = C.jobs, rng = this.chores, kinds: JobKind[] = ['sow', 'split', 'harvest'], variants: Variant[] = ['normal', 'rush', 'heavy', 'rough'];
+    const task = kinds[Math.floor(rng() * 3)];
+    let variant = variants[Math.floor(rng() * 4)];
+    if (variant === 'heavy' && task !== 'harvest') variant = 'rough';
+    const u = rng(), wait = pickIn(rng, J.every);
+    const free = RAFTS.map((_, i) => i).filter((i) => RAFTS[i].berth && !OWN_SPOTS.includes(i) && !(task === 'harvest' && this.closed[RAFTS[i].zone])
+      && (variant !== 'rush' || Math.hypot(RAFTS[i].x - this.boat.x, RAFTS[i].z - this.boat.z) < J.rushRange));
+    this.nextJob = this.time + wait;
+    if (!free.length) return;
+    const pay = Math.round((J.pay[task] * J.extra[variant]) / 50) * 50;
+    this.jobs.push({ id: this.jobId++, spot: free[Math.floor(u * free.length)], task, variant, pay, expires: this.time + (variant === 'rush' ? J.rushLife : J.life) });
+    this.stats.jobsOffered++;
+    this.events.push({ type: 'jobOpen', variant });
   }
 
   // --- tareas
 
   private work(dt: number, input: Input, pressed: boolean) {
     const t = this.task!;
-    if (t.kind === 'sow') this.sow(t, dt, pressed);
+    if (t.kind === 'harvest') this.harvest(t, dt, input, pressed);
     else if (t.kind === 'split') this.split(t, dt, pressed);
-    else this.harvest(t, dt, input, pressed);
+    else if (t.kind === 'sample') this.takeSample(t, dt);
+    else this.sow(t, dt, pressed);
   }
 
+  private takeSample(t: SampleTask, dt: number) {
+    t.t += dt;
+    if (t.t < C.sample.seconds) return;
+    const now = this.tide;
+    if (now && this.time < now.start) {
+      // acierta casi siempre: actualiza la probabilidad como toca (Bayes)
+      const a = C.sample.accuracy, bad = this.luck() < a ? now.real : !now.real, p = this.belief;
+      this.belief = bad ? (p * a) / (p * a + (1 - p) * (1 - a)) : (p * (1 - a)) / (p * (1 - a) + (1 - p) * a);
+      this.sampled = true;
+      this.events.push({ type: 'sampled', bad, chance: this.belief });
+    }
+    this.stats.samples++;
+    t.score = 1;
+    this.finishTask(t);
+  }
+  /** Probabilidad que se maneja ahora de que el aviso sea de verdad. */
+  get tideChance() { return this.belief; }
+
   private sow(t: SowTask, dt: number, pressed: boolean) {
-    const S = C.sow, beatAt = (i: number) => S.lead + i * S.interval;
+    const S = C.sow, ease = this.ease(t.kind, t.job);
     t.t += dt;
     if (pressed) {
-      const i = Math.round((t.t - S.lead) / S.interval);
-      if (i >= 0 && i < S.beats && t.hits[i] === null && Math.abs(t.t - beatAt(i)) <= S.miss) {
-        t.hits[i] = quality(Math.abs(t.t - beatAt(i)), S.perfect, S.miss);
+      let i = -1, m: number = S.miss;
+      t.beats.forEach((at, k) => { const d = Math.abs(t.t - at); if (t.hits[k] === null && d <= m) { m = d; i = k; } });
+      if (i >= 0) {
+        t.hits[i] = quality(m, S.perfect * ease, S.miss);
         this.events.push({ type: 'beat', quality: t.hits[i]! });
       }
     }
-    for (let i = 0; i < S.beats; i++)
-      if (t.hits[i] === null && t.t > beatAt(i) + S.miss) {
-        t.hits[i] = 0;
-        this.events.push({ type: 'beat', quality: 0 });
-      }
+    t.beats.forEach((at, i) => {
+      if (t.hits[i] !== null || t.t <= at + S.miss) return;
+      t.hits[i] = 0;
+      this.events.push({ type: 'beat', quality: 0 });
+    });
     if (t.hits.some((h) => h === null)) return;
     t.score = mean(t.hits as number[]);
-    if (t.raft)
-      Object.assign(t.raft, { stage: 'cria', age: 0, size: 0, ropes: C.raft.ropes, warned: false, stock: C.raft.worstSow + (1 - C.raft.worstSow) * t.score });
+    if (t.raft && t.kind === 'reinforce') t.raft.reinforced = C.storm.minHold + (1 - C.storm.minHold) * t.score;
+    else if (t.raft)
+      Object.assign(t.raft, { stage: 'cria', age: 0, size: 0, ropes: C.raft.ropes, reinforced: 0, warned: false, stock: C.raft.worstSow + (1 - C.raft.worstSow) * t.score });
     this.finishTask(t);
   }
 
   private split(t: SplitTask, dt: number, pressed: boolean) {
     const S = C.split;
     t.t += dt;
-    const x = t.t / S.sweep;
+    const u = t.t / S.sweep, x = u <= 0 || u >= 1 || !t.rough ? u : u + C.rough.cut * Math.sin(u * 11 + t.rope * 2) * Math.min(1, 6 * u, 6 * (1 - u)), ease = this.ease('split', t.job);
+    t.at = x;
     if (pressed && x > 0 && t.cuts.length < 2) {
-      const q = quality(Math.abs(x - (t.cuts.length + 1) / 3), S.perfect, S.miss);
+      const q = quality(Math.abs(x - (t.cuts.length + 1) / 3), S.perfect * ease, S.miss * (ease > 1 ? 1.2 : 1));
       t.cuts.push(x);
       t.scores.push(q);
       this.events.push({ type: 'cut', quality: q });
@@ -471,7 +786,13 @@ export class Sim {
     const L = C.lift;
     if (t.lift) {
       if (input.action) {
-        t.lift.t += dt / L.riseSeconds;
+        const heavy = t.job?.variant === 'heavy' ? C.jobs.heavyRise : 1;
+        t.lift.t += dt / (L.riseSeconds * heavy);
+        if (t.rough) {
+          const mid = t.lift.mid + C.rough.lift * Math.sin(this.time * 5);
+          t.lift.lo = mid - t.lift.width / 2;
+          t.lift.hi = mid + t.lift.width / 2;
+        }
         if (t.lift.t >= 1) this.finishRope(t, 1);
       } else this.finishRope(t, t.lift.t);
       return;
@@ -479,8 +800,9 @@ export class Sim {
     // dar avante es soltar amarras; un encargo a medias no se cobra
     if (input.throttle || input.turn) return this.castOff();
     if (!pressed || this.cooldown > 0) return;
-    const width = Math.max(L.minWidth, L.goodWidth * L.shrink ** t.streak), c = between(this.rng, L.goodCenterMin, L.goodCenterMax);
-    t.lift = { t: 0, lo: c - width / 2, hi: c + width / 2 };
+    const shrink = !t.job && this.crane ? 1 : L.shrink ** t.streak;
+    const width = Math.max(L.minWidth, L.goodWidth * shrink) * this.ease('harvest', t.job) * (t.job?.variant === 'heavy' ? C.jobs.heavyWidth : 1), c = between(this.rng, L.goodCenterMin, L.goodCenterMax);
+    t.lift = { t: 0, lo: c - width / 2, hi: c + width / 2, mid: c, width };
   }
 
   private finishRope(t: HarvestTask, at: number) {
@@ -491,22 +813,18 @@ export class Sim {
     const error = Math.max(0, lo - at, at - hi), perfect = error === 0;
     const kept = perfect ? 1 : L.keepBest + (L.keepWorst - L.keepBest) * Math.min(1, error / L.worstError);
     t.streak++;
-    t.left--;
-    t.scores.push(kept);
-    t.score = mean(t.scores);
     const r = t.raft, full = r ? ropeKg(r.size) * r.stock : C.raft.ropeKg;
-    const kg = r ? Math.min(full * kept, this.hold - this.cargoKg) : full * kept;
-    this.events.push({ type: 'rope', kg, lost: full - kg, perfect, job: !r });
-    if (r) {
-      this.learned.add('harvest');
-      const zone = RAFTS[r.spot].zone, last = this.cargo[this.cargo.length - 1];
-      if (last?.zone === zone && Math.abs(last.size - r.size) < 1) {
-        last.size = (last.size * last.kg + r.size * kg) / (last.kg + kg);
-        last.kg += kg;
-      } else this.cargo.push({ zone, size: r.size, kg });
-      r.ropes--;
-      if (!r.ropes) Object.assign(r, { stage: 'empty', age: 0, size: 0, stock: 0, warned: false });
+    let total = 0, lost = 0;
+    for (let n = r && this.crane ? C.upgrades.crane.ropes : 1; n > 0 && t.left > 0 && !(r && this.holdFull); n--) {
+      const kg = r ? Math.min(full * kept, this.hold - this.cargoKg) : full * kept;
+      t.left--;
+      t.scores.push(kept);
+      total += kg;
+      lost += full - kg;
+      if (r) this.stow(r, kg);
     }
+    t.score = mean(t.scores);
+    this.events.push({ type: 'rope', kg: total, lost, perfect, job: !r });
     if (!t.left) {
       if (r) this.stats.harvests++;
       this.finishTask(t);
@@ -516,18 +834,31 @@ export class Sim {
     }
   }
 
+  /** Una cuerda de la batea a la bodega. */
+  private stow(r: Raft, kg: number) {
+    this.learned.add('harvest');
+    this.log.push({ size: r.size, kg });
+    const zone = RAFTS[r.spot].zone, last = this.cargo[this.cargo.length - 1];
+    if (last?.zone === zone && Math.abs(last.size - r.size) < 1 && this.time - last.time < 15) {
+      last.size = (last.size * last.kg + r.size * kg) / (last.kg + kg);
+      last.kg += kg;
+      last.time = this.time;
+    } else this.cargo.push({ zone, size: r.size, kg, time: this.time });
+    r.ropes--;
+    if (!r.ropes) Object.assign(r, { stage: 'empty', age: 0, size: 0, stock: 0, reinforced: 0, warned: false });
+  }
+
   private finishTask(t: Task) {
     this.task = null;
     this.events.push({ type: 'taskDone', task: t.kind, score: t.score, job: !!t.job, raft: t.raft ? this.rafts.indexOf(t.raft) : -1 });
     if (t.job) {
       const money = t.job.pay * (C.jobs.minPay + (1 - C.jobs.minPay) * t.score);
       this.jobs = this.jobs.filter((j) => j !== t.job);
-      this.nextJob = this.time + C.jobs.respawnSeconds;
       this.stats.jobs++;
       this.stats.jobMoney += money;
       this.earn(money);
       this.events.push({ type: 'paid', money });
-    } else this.learned.add(t.kind);
+    } else if (t.kind !== 'sample' && t.kind !== 'reinforce') this.learned.add(t.kind);
     // recién vaciada, ofrece sembrar sin tener que volver a amarrar
     if (t.raft && t.kind === 'harvest') this.moor(this.moored!);
     else this.castOff();
@@ -539,7 +870,7 @@ export class Sim {
     const b = this.boat, B = C.boat, still = !!this.moored;
     const throttle = still ? 0 : clamp(input.throttle, -1, 1);
     const punta = B.maxSpeed * (this.motor ? C.upgrades.motor.speed : 1);
-    const top = punta * (1 - (1 - B.fullLoadFactor) * Math.min(1, this.cargoFill));
+    const top = punta * (1 - (1 - B.fullLoadFactor) * Math.min(1, this.cargoFill)) * (this.stormy ? C.storm.speedFactor : 1);
     const target = throttle * top * (throttle < 0 ? B.reverseFactor : 1);
 
     const fx = Math.cos(b.heading), fz = -Math.sin(b.heading);

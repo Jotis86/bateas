@@ -10,7 +10,7 @@ import { STEP, park } from './helpers';
 function sail(from: Target, to: Target, loaded: boolean): number {
   const sim = new Sim(1);
   park(sim, from);
-  if (loaded) sim.cargo = [{ zone: 0, size: 9, kg: C.boat.hold }];
+  if (loaded) sim.cargo = [{ zone: 0, size: 9, kg: C.boat.hold, time: 0 }];
   while (!sim.over && Math.hypot(sim.boat.x - to.x, sim.boat.z - to.z) > 0.12) {
     sim.step(STEP, steer(sim, to));
     if (shore(sim.boat.x, sim.boat.z) < 0) throw new Error('barco en tierra');

@@ -24,6 +24,11 @@ export function moorAt(sim: Sim, p: { x: number; z: number }) {
   sim.step(STEP, HOLD);
   sim.step(STEP, IDLE);
 }
+/** Salta a un mes sin vivirlo. */
+export function later(sim: Sim, month: number) {
+  sim.time = month * MONTH;
+  sim.month = month;
+}
 export const moorRaft = (sim: Sim, i: number) => moorAt(sim, RAFTS[sim.rafts[i].spot].berth!);
 
 /** Hace la tarea en marcha; `error` en segundos sobre el momento perfecto. */
@@ -32,13 +37,13 @@ export function doTask(sim: Sim, error = 0): SimEvent[] {
   for (let k = 0; sim.task && sim.task === start && k < 6000; k++) {
     const t = sim.task;
     let action = false;
-    if (t.kind === 'sow') {
-      const at = C.sow.lead + t.hits.indexOf(null) * C.sow.interval + error;
+    if (t.kind === 'sow' || t.kind === 'reinforce') {
+      const at = t.beats[t.hits.indexOf(null)] + error;
       action = t.t >= at - STEP && t.t < at + 0.05;
     } else if (t.kind === 'split') {
       const at = (C.split.sweep * (t.cuts.length + 1)) / 3 + error;
       action = t.cuts.length < 2 && t.t >= at - STEP && t.t < at + 0.05;
-    } else action = t.lift ? t.lift.t < (t.lift.lo + t.lift.hi) / 2 + error / C.lift.riseSeconds : k % 6 < 3;
+    } else if (t.kind === 'harvest') action = t.lift ? t.lift.t < (t.lift.lo + t.lift.hi) / 2 + error / C.lift.riseSeconds : k % 6 < 3;
     sim.step(STEP, { ...IDLE, action });
     events.push(...sim.drainEvents());
   }

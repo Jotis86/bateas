@@ -3,7 +3,7 @@ import { CONFIG as C } from '../src/config';
 import { objective } from '../src/sim/guide';
 import { PORTS, RAFTS } from '../src/sim/places';
 import { DURATION, Sim, basePrice, rankFor, ropeKg } from '../src/sim/sim';
-import { HOLD, IDLE, MONTH, doTask, moorAt, moorRaft, park, run } from './helpers';
+import { HOLD, IDLE, MONTH, doTask, later, moorAt, moorRaft, park, run } from './helpers';
 
 const Y = C.cycle;
 
@@ -49,7 +49,7 @@ describe('crecimiento', () => {
 describe('sembrar', () => {
   it('a ritmo sale entera; sin pulsar, sale floja; cuesta dinero', () => {
     const good = new Sim(1), bad = new Sim(1);
-    for (const s of [good, bad]) { moorRaft(s, 1); expect(s.startTask('sow')).toBe(true); }
+    for (const s of [good, bad]) { later(s, 1); moorRaft(s, 1); expect(s.startTask('sow')).toBe(true); }
     expect(good.money).toBe(0);
     expect(good.debt).toBe(C.raft.seedCost - C.start.money);
     doTask(good);
@@ -60,6 +60,7 @@ describe('sembrar', () => {
   });
   it('machacar la tecla no vale', () => {
     const sim = new Sim(1);
+    later(sim, 1);
     moorRaft(sim, 1);
     sim.startTask('sow');
     for (let i = 0; sim.task; i++) sim.step(1 / 60, { ...IDLE, action: i % 6 < 3 });
@@ -70,6 +71,7 @@ describe('sembrar', () => {
 describe('desdoblar', () => {
   it('sólo a media cría', () => {
     const sim = new Sim(1);
+    later(sim, 2);
     moorRaft(sim, 2);
     expect(sim.startTask('split')).toBe(false);
     sim.rafts[2].age = sim.rafts[2].size = Y.splitFrom;
@@ -78,6 +80,7 @@ describe('desdoblar', () => {
   it('los cortes iguales salvan todo; los malos, no', () => {
     const stock = (error: number) => {
       const sim = new Sim(1);
+      later(sim, 2);
       sim.rafts[2].age = sim.rafts[2].size = 2.5;
       moorRaft(sim, 2);
       sim.startTask('split');
@@ -107,6 +110,8 @@ describe('cosechar', () => {
     else expect(e.some((q) => q.type === 'taskDone')).toBe(true);
     expect(sim.rafts[0].stage).toBe('empty');
     expect(sim.moored?.kind).toBe('raft');
+    expect(sim.tasksFor(sim.rafts[0])).toEqual([]);
+    later(sim, 1);
     expect(sim.tasksFor(sim.rafts[0])).toEqual(['sow']);
   });
   it('la zona buena encoge con cada cuerda seguida', () => {
@@ -143,7 +148,7 @@ describe('cosechar', () => {
 describe('puerto', () => {
   const docked = (sizes: number[]) => {
     const sim = new Sim(1);
-    sim.cargo = sizes.map((size) => ({ zone: 0, size, kg: 1000 }));
+    sim.cargo = sizes.map((size) => ({ zone: 0, size, kg: 1000, time: 0 }));
     moorAt(sim, PORTS[1]);
     return sim;
   };
@@ -172,9 +177,10 @@ describe('puerto', () => {
   });
   it('mejoras: cobran, hacen efecto y no se repiten', () => {
     const sim = docked([]);
-    expect(sim.buy('motor')).toBe(false);
     sim.money = 50000;
-    expect(sim.buy('motor') && sim.buy('hold') && sim.buy('raft')).toBe(true);
+    expect(sim.buy('motor')).toBe(false); // aún no toca
+    later(sim, C.unlock.upgrades);
+    expect(sim.buy('motor') && sim.buy('hold') && sim.buy('raft') && sim.buy('crane')).toBe(true);
     expect(sim.buy('motor') || sim.buy('hold')).toBe(false);
     expect(sim.hold).toBe(C.upgrades.hold.hold);
     expect(sim.rafts).toHaveLength(4);
@@ -201,32 +207,6 @@ describe('puerto', () => {
   });
 });
 
-describe('encargos', () => {
-  it('salen tras la primera venta, sólo de tareas aprendidas y siempre con amarre', () => {
-    const sim = new Sim(1);
-    run(sim, 20);
-    expect(sim.jobs).toHaveLength(0);
-    sim.learned.add('sow');
-    sim.cargo = [{ zone: 0, size: 9, kg: 100 }];
-    moorAt(sim, PORTS[0]);
-    sim.sellTo('depurator');
-    expect(sim.jobs).toHaveLength(C.jobs.open);
-    for (const j of sim.jobs) {
-      expect(j.task).toBe('sow');
-      expect(RAFTS[j.spot].berth).not.toBeNull();
-      expect(sim.rafts.some((r) => r.spot === j.spot)).toBe(false);
-    }
-    const before = sim.money, job = sim.jobs[0];
-    moorAt(sim, RAFTS[job.spot].berth!);
-    expect(sim.startTask('sow')).toBe(true);
-    doTask(sim);
-    expect(sim.money - before).toBeCloseTo(job.pay, -1);
-    expect(sim.stats.jobs).toBe(1);
-    run(sim, C.jobs.respawnSeconds + 1);
-    expect(sim.jobs).toHaveLength(C.jobs.open);
-  });
-});
-
 describe('objetivo', () => {
   it('siempre hay uno, y empieza por cosechar, vender y sembrar', () => {
     const sim = new Sim(1);
@@ -234,8 +214,10 @@ describe('objetivo', () => {
     sim.learned.add('harvest');
     expect(objective(sim).text).toMatch(/puerto/);
     sim.stats.sales = 1;
+    later(sim, 1);
     expect(objective(sim).text).toMatch(/^Siembra/);
     sim.learned.add('sow');
+    later(sim, 2);
     sim.rafts[2].age = 2;
     expect(objective(sim).text).toMatch(/^Desdobla/);
   });
@@ -244,7 +226,7 @@ describe('objetivo', () => {
 describe('fin de partida', () => {
   it('avisa una vez; lo del agua cuenta en parte y lo de a bordo, nada', () => {
     const sim = new Sim(1);
-    sim.cargo = [{ zone: 0, size: 9, kg: 500 }];
+    sim.cargo = [{ zone: 0, size: 9, kg: 500, time: 0 }];
     const before = run(sim, DURATION - C.time.finalWarning - 0.5);
     expect(before.some((e) => e.type === 'finalWarning')).toBe(false);
     const after = run(sim, C.time.finalWarning + 5);
@@ -271,7 +253,7 @@ describe('fin de partida', () => {
   it('rangos ordenados y misma semilla, misma partida', () => {
     expect(rankFor(-500)).toBe(C.ranks[0].name);
     expect(rankFor(1e9)).toBe(C.ranks[C.ranks.length - 1].name);
-    const go = (s: number) => { const sim = new Sim(s); park(sim, { x: 0, z: 1.5 }); run(sim, 100, { throttle: 1, turn: 0.2, action: false }); return JSON.stringify([sim.boat, sim.rafts, sim.ports]); };
+    const go = (s: number) => { const sim = new Sim(s); park(sim, { x: 0, z: 1.5 }); run(sim, 420, { throttle: 1, turn: 0.2, action: false }); return JSON.stringify([sim.boat, sim.rafts, sim.ports, sim.tides, sim.offer, sim.jobs]); };
     expect(go(9)).toBe(go(9));
     expect(go(9)).not.toBe(go(10));
   });

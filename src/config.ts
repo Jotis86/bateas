@@ -46,6 +46,9 @@ export const CONFIG = {
   },
 
   raft: {
+    /** Entresaca: cada cuerda izada antes de los 7 meses deja más comida a las que quedan. Kilos de más por cuerda, y tope. */
+    thinGain: 0.05,
+    thinMax: 1.25,
     ropes: 8,
     ropeKg: 1100,
     /** Parte de ropeKg según la talla: [talla en meses, factor]. */
@@ -95,16 +98,87 @@ export const CONFIG = {
   },
 
   jobs: {
-    /** Encargos de vecinas abiertos a la vez y lo que tarda en salir otro. */
-    open: 3,
-    respawnSeconds: 5,
-    lifeMonths: 3,
-    pay: { sow: 300, split: 400, harvest: 500 },
+    /** Cada cuánto sale un encargo de vecina, s, y cuánto espera por ti. */
+    every: [40, 47],
+    life: 38,
+    pay: { sow: 800, split: 900, harvest: 1000 },
     /** Cuerdas que iza cada encargo de cosecha. */
     ropes: 4,
     /** Parte del jornal que cobras aunque lo hagas fatal. */
     minPay: 0.4,
+    /** Variantes: cuánto suben el jornal. */
+    extra: { normal: 1, rush: 1.5, heavy: 1.35, rough: 1.35 },
+    rushLife: 22,
+    /** Con prisa, la batea no queda más lejos que esto, u. */
+    rushRange: 7,
+    /** Cuerdas muy cargadas: zona verde más estrecha y suben más rápido. */
+    heavyWidth: 0.7,
+    heavyRise: 0.85,
   },
+
+  /** Contratos de la conservera: mejillón pequeño, cantidad cerrada, prima si llegas a tiempo. */
+  contract: {
+    sizeFrom: 5,
+    sizeTo: 8,
+    kg: [3000, 6500],
+    /** Meses de plazo, contando el actual. */
+    months: [2, 4],
+    /** Prima por kg al completarlo, €, además del precio normal. */
+    bonus: [0.35, 1],
+  },
+
+  storm: {
+    /** Aviso y duración, s. */
+    warning: 38,
+    duration: 14,
+    /** Parte de las cuerdas que se sueltan sin reforzar: en la boca y en el fondo de la ría. */
+    lossMouth: 0.45,
+    lossInner: 0.2,
+    reinforceCost: 200,
+    beats: 4,
+    /** Lo que protege un refuerzo hecho fatal. */
+    minHold: 0.4,
+    speedFactor: 0.7,
+  },
+  /** Mala mar: cuánto bailan las marcas de cada tarea. */
+  rough: { beat: 0.16, cut: 0.06, lift: 0.06 },
+
+  /** Mes (desde 0) en que aparece cada novedad: nunca dos en el mismo. */
+  unlock: { sow: 1, split: 2, upgrades: 3, contracts: 4, jobs: 5, storm: 6, sample: 7, tide: 8, crew: 9 },
+
+  tide: {
+    /** Episodios de verdad y falsas alarmas por partida. */
+    real: [2, 3],
+    falseAlarms: [1, 2],
+    /** Probabilidad que se anuncia: entre estos dos valores. */
+    chance: [0.3, 0.85],
+    /** Aviso antes de que entre el frente, s. */
+    warning: [20, 30],
+    /** De la boca al fondo, s, si llega. */
+    advance: [30, 40],
+    hold: 5,
+    /** Retirada desde el fondo hasta la boca, s. */
+    retreat: 25,
+    /** Cierre de cada polígono, s. Reabre siempre después de irse el agua roja. */
+    closure: [45, 75],
+    reopenAfter: 5,
+    /** Hasta dónde llega el frente, en x del mapa: de la boca a pasar el fondo. */
+    reach: [-5, 14],
+    /** Cosechado menos de esto antes del cierre, puede llevar toxina, s. */
+    toxicLead: 22,
+    /** Separación entre avisos, s: tras uno de verdad y tras uno falso. */
+    gapReal: [82, 92],
+    gapFalse: [42, 50],
+  },
+  analysis: {
+    /** Rechazo = 1 - (1 - parte contaminada)^exponente, con este tope. */
+    exponent: 2,
+    max: 0.95,
+    /** Umbrales de riesgo medio y alto que ve quien juega. */
+    medium: 0.15,
+    high: 0.45,
+  },
+  sample: { cost: 250, seconds: 3, accuracy: 0.92 },
 
   start: { money: 500, ready: 8, half: 1 },
 
@@ -113,6 +187,10 @@ export const CONFIG = {
     hold: { cost: 4000, hold: 9000 },
     /** Precio de la cuarta, quinta y sexta batea. */
     raft: { costs: [6000, 8000, 10000] },
+    /** La grúa iza varias cuerdas de cada tirón y la zona verde deja de encoger. */
+    crane: { cost: 3500, ropes: 2 },
+    /** El marinero ensancha los aciertos de una tarea; en puerto se le cambia gratis. */
+    crew: { cost: 1500, ease: 1.7 },
   },
 
   /** Rangos por resultado final, de menos a más. */
