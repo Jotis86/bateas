@@ -4,10 +4,12 @@ import '@fontsource/overpass/800.css';
 import './ui/style.css';
 import { CONFIG } from './config';
 import { Keyboard } from './input';
+import { cleanLook, loadLook, saveLook, surprise, type Look } from './look';
 import { View, type Pose } from './render/scene';
 import { objective } from './sim/guide';
 import { Sim, type SimEvent } from './sim/sim';
 import { dropGame, loadGame, read, saveGame, write, type Loaded } from './store';
+import { boatForm } from './ui/boatform';
 import { eur } from './ui/format';
 import { Hud } from './ui/hud';
 import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
@@ -47,12 +49,20 @@ let over: (() => Menu) | null = null;
 let page: Page = 'main';
 
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
+/** Tu barco, y cómo va quedando mientras lo pintas. */
+let look = loadLook(), draft: Look = look;
+view.setLook(look);
 const hud = new Hud(debug);
 const keys = new Keyboard(onKey);
 document.getElementById('hud')!.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('#say')) nextLine();
 });
 document.getElementById('view')!.addEventListener('click', () => { if (intro !== null) skipIntro(); });
+
+// arrastrar en la portada gira el barco
+document.getElementById('hud')!.addEventListener('pointermove', (e) => {
+  if (cover && e.buttons && (e.target as HTMLElement).id === 'modal') view.spin -= e.movementX * 0.008;
+});
 
 const inMenu = () => cover || !!over || ended || paused || holdOpen || (!!sim.moored && !sim.task);
 const waiting = () => intro !== null || lines.length > 0 || inMenu();
@@ -81,7 +91,7 @@ function tell(line: Line, zone = '') {
   }
   told.add(line);
   saveTold();
-  lines.push(SAY[line](zone));
+  lines.push(SAY[line](zone, look.skipper));
   showLine();
 }
 function showLine() {
@@ -142,8 +152,8 @@ const pauseMenu = (): Menu => ({
 
 function coverMenu(): Menu {
   const s = stored, ok = s.kind === 'ok' ? s.saved.sim : null, options = [];
-  if (ok) options.push({ label: 'Continuar', detail: `Mes ${ok.month + 1} de ${CONFIG.time.months} · ${eur(ok.money - ok.debt)}`, run: resumeSaved });
-  options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : start()) });
+  if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» · Mes ${ok.month + 1} de ${CONFIG.time.months} · ${eur(ok.money - ok.debt)}`, run: resumeSaved });
+  options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : toBoat()) });
   return {
     title: 'Bateas', cls: 'coverpage', esc: -1,
     text: 'Tres bateas, un barco y dieciocho meses en la ría de Vigo.',
@@ -157,9 +167,24 @@ const eraseMenu = (): Menu => ({
   text: 'Tienes una a medias. Si empiezas otra, esa se va al fondo y no vuelve.',
   options: [
     { label: 'No, la conservo', detail: '', run: () => open(null) },
-    { label: 'Sí, empezar otra', detail: '', run: start },
+    { label: 'Sí, empezar otra', detail: '', run: toBoat },
   ],
   esc: 0,
+});
+
+function toBoat() {
+  draft = { ...look };
+  open(boatMenu);
+}
+const boatMenu = (): Menu => ({
+  title: 'Tu barco', cls: 'coverpage boatpage', text: '',
+  extra: boatForm(draft, (l) => { draft = l; view.setLook(l); }),
+  options: [
+    { label: 'Zarpar', detail: '', run: () => { look = cleanLook(draft); saveLook(look); start(); } },
+    { label: 'Sorpréndeme', detail: '', run: () => { draft = surprise(draft); view.setLook(draft); } },
+    { label: 'Saltar esto', detail: '', run: () => { view.setLook(look); start(); } },
+    { label: 'Volver', detail: '', run: () => { view.setLook(look); open(null); } },
+  ],
 });
 
 function autosave() {
@@ -246,7 +271,7 @@ function drain() {
       ended = true;
       lines = [];
       dropGame();
-      endMenu = hud.endMenu(sim, debugUsed, toCover);
+      endMenu = hud.endMenu(sim, look, debugUsed, toCover);
       hud.hush();
       showMenu();
     }
@@ -306,6 +331,7 @@ function frame(now: number) {
     }
     return;
   }
+  if (cover) return view.renderShow(sim, dt, calm.matches);
   if (!waiting()) {
     pending += dt * CONFIG.debug.speeds[speedIndex];
     const input = keys.read();

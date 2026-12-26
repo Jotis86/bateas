@@ -1,20 +1,24 @@
 import * as T from 'three';
 import { CONFIG } from '../config';
+import { PLAIN_LOOK, drawFlag, light, type Look } from '../look';
 import type { Sim } from '../sim/sim';
 import { air } from './sea';
 import { box, fuse, painted, tint, tube } from './kit';
 
-const HULL = '#1f9a63', DECK = '#5fb88a', WHITE = '#f8f6ee', INK = '#0b2b33', ORANGE = '#d8662f';
+const WHITE = '#f8f6ee', INK = '#0b2b33', ORANGE = '#d8662f';
+
+const mix = (a: string, b: string, k: number) => `#${new T.Color(a).lerp(new T.Color(b), k).getHexString()}`;
 
 /** Casco: secciones de popa a proa, cada una con obra viva, costado y franja blanca. */
-function hull(): T.BufferGeometry {
+function hull(look: Look): T.BufferGeometry {
+  const HULL = look.hull, DECK = mix(HULL, '#ffffff', 0.3), STRIPE = look.stripe;
   // x, semimanga arriba, semimanga abajo, altura de la borda
   const S = [[-0.135, 0.046, 0.038, 0.05], [-0.06, 0.052, 0.045, 0.047], [0.04, 0.052, 0.042, 0.049], [0.09, 0.042, 0.026, 0.057], [0.125, 0.022, 0.009, 0.067], [0.146, 0.002, 0.001, 0.076]];
   const ring = ([x, a, b, y]: number[]) => {
     const at = (h: number) => b + (a - b) * ((h + 0.02) / (y + 0.02));
     return [-0.02, 0.008, y - 0.012, y].map((h) => [x, h, at(h)]);
   };
-  const colors = ['#7a2f1c', HULL, WHITE], out: T.BufferGeometry[] = [];
+  const colors = ['#7a2f1c', HULL, STRIPE], out: T.BufferGeometry[] = [];
   const quad = (p: number[][], color: string) => {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute([p[0], p[1], p[2], p[0], p[2], p[3]].flat(), 3));
@@ -34,7 +38,7 @@ function hull(): T.BufferGeometry {
     for (const s of [1, -1]) {
       const t = (p: number[][], k: number) => [p[0][0], p[3][1], s * p[3][2] * k];
       const u = [t(a, 1), t(b, 1), t(b, 0.88), t(a, 0.88)], v = [t(a, 0.88), t(b, 0.88), d(b, s), d(a, s)];
-      quad(s > 0 ? u : u.reverse(), WHITE);
+      quad(s > 0 ? u : u.reverse(), STRIPE);
       quad(s > 0 ? v : v.reverse(), HULL);
     }
   }
@@ -53,20 +57,80 @@ export class Boat {
   private bow: T.Mesh;
   private shown = '';
 
-  constructor() {
-    const parts = [hull()];
+  private body = new T.Mesh(new T.BufferGeometry(), painted());
+  private look: Look = PLAIN_LOOK;
+  /** Nombre a cada banda y, con el puerto, a popa. */
+  private side = plate(512, 112);
+  private stern = plate(512, 180);
+  private flag = plate(192, 128);
+
+  /** Pinta el barco. La forma no cambia. */
+  setLook(look: Look) {
+    this.look = look;
+    const old = this.body.geometry;
+    this.body.geometry = this.build(look);
+    old.dispose();
+    this.paint();
+    // la letra puede no haber cargado todavía
+    void document.fonts?.load('800 60px Overpass').then(() => { if (this.look === look) this.paint(); });
+  }
+
+  private paint() {
+    const { look } = this, ink = light(look.hull) > 0.6 ? INK : '#ffffff';
+    const write = (p: Plate, text: string, y: number, size: number, max: number) => {
+      const g = p.g;
+      g.fillStyle = ink;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `800 ${size}px Overpass, sans-serif`;
+      const w = g.measureText(text).width;
+      if (w > max) g.font = `800 ${Math.floor((size * max) / w)}px Overpass, sans-serif`;
+      g.fillText(text, p.c.width / 2, y);
+    };
+    for (const p of [this.side, this.stern, this.flag]) p.g.clearRect(0, 0, p.c.width, p.c.height);
+    write(this.side, look.boat, 62, 92, 496);
+    write(this.stern, look.boat, 66, 104, 490);
+    write(this.stern, look.home, 146, 54, 400);
+    if (look.flag !== 'ninguna') drawFlag(this.flag.g, look.flag, 192, 128);
+    this.pole.visible = look.flag !== 'ninguna';
+    for (const p of [this.side, this.stern, this.flag]) p.map.needsUpdate = true;
+  }
+  private pole = new T.Group();
+  private cloth!: T.Mesh;
+
+  private build(look: Look): T.BufferGeometry {
+    const parts = [hull(look)], WALL = look.cabin, ROOF = light(WALL) > 0.7 ? ORANGE : WHITE;
     // puente
-    parts.push(box(0.056, 0.045, 0.062, WHITE, -0.092, 0.058, 0), box(0.0575, 0.017, 0.0635, INK, -0.092, 0.071, 0), box(0.068, 0.006, 0.074, ORANGE, -0.09, 0.0835, 0));
-    for (const z of [-0.0318, -0.0106, 0.0106, 0.0318]) parts.push(box(0.0585, 0.018, 0.003, WHITE, -0.092, 0.071, z));
+    parts.push(box(0.056, 0.045, 0.062, WALL, -0.092, 0.058, 0), box(0.0575, 0.017, 0.0635, INK, -0.092, 0.071, 0), box(0.068, 0.006, 0.074, ROOF, -0.09, 0.0835, 0));
+    for (const z of [-0.0318, -0.0106, 0.0106, 0.0318]) parts.push(box(0.0585, 0.018, 0.003, WALL, -0.092, 0.071, z));
     parts.push(tube(0.0018, 0.06, WHITE, -0.105, 0.116, 0), box(0.003, 0.003, 0.034, WHITE, -0.105, 0.132, 0), tube(0.0045, 0.03, INK, -0.118, 0.098, 0.022), box(0.012, 0.004, 0.012, '#c62a1c', -0.105, 0.147, 0));
     // neumáticos a los costados
-    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) parts.push(tint(new T.TorusGeometry(0.0095, 0.0042, 6, 12), i % 2 ? '#e8ecea' : '#30383a', -0.095 + i * 0.042, 0.03, s * 0.054));
+    for (const s of [-1, 1]) [[-0.116, 0.052], [-0.085, 0.053], [0.066, 0.05], [0.092, 0.043]].forEach(([x, z], i) => parts.push(tint(new T.TorusGeometry(0.0095, 0.0042, 6, 12), i % 2 ? '#e8ecea' : '#30383a', x, 0.03, s * z)));
     // patrona al timón de la grúa, con traje de aguas
     parts.push(box(0.01, 0.02, 0.012, ORANGE, -0.048, 0.046, -0.026), box(0.0085, 0.008, 0.0085, '#e9b995', -0.048, 0.06, -0.026), box(0.0095, 0.004, 0.0095, INK, -0.048, 0.0655, -0.026));
     // columna de la grúa y regala de proa
     parts.push(tube(0.0065, 0.062, '#ffb000', -0.04, 0.064, 0.026), tube(0.0095, 0.008, INK, -0.04, 0.038, 0.026), tube(0.003, 0.02, INK, 0.112, 0.068, 0));
-    const body = new T.Mesh(fuse(parts), painted());
-    this.group.add(body);
+    return fuse(parts);
+  }
+
+  constructor() {
+    this.group.add(this.body);
+    for (const s of [-1, 1]) {
+      const m = new T.Mesh(new T.PlaneGeometry(0.112, 0.0245), this.side.mat);
+      m.position.set(0, 0.0215, s * 0.0512);
+      m.rotation.set(s * 0.1, s > 0 ? 0 : Math.PI, 0);
+      this.group.add(m);
+    }
+    const back = new T.Mesh(new T.PlaneGeometry(0.077, 0.027), this.stern.mat);
+    back.rotation.y = -Math.PI / 2;
+    back.position.set(-0.1358, 0.0225, 0);
+    this.flag.mat.side = T.DoubleSide;
+    this.cloth = new T.Mesh(new T.PlaneGeometry(0.048, 0.032).translate(-0.024, 0, 0), this.flag.mat);
+    this.cloth.position.set(0, 0.066, 0);
+    this.pole.add(new T.Mesh(tube(0.0013, 0.09, WHITE, 0, 0.04, 0), painted()), this.cloth);
+    this.pole.position.set(-0.131, 0.045, -0.03);
+    this.group.add(back, this.pole);
+    this.setLook(PLAIN_LOOK);
 
     // pluma articulada; con la mejora se ve la grande
     this.boom.add(new T.Mesh(fuse([box(0.07, 0.007, 0.007, '#ffb000', 0.033, 0.012, 0, 0, 0, 0.35), box(0.06, 0.0055, 0.0055, '#ffcf5a', 0.092, 0.012, 0, 0, 0, -0.42)]), painted()));
@@ -105,6 +169,7 @@ export class Boat {
     const busy = sim.task && (sim.task.kind === 'reinforce' || sim.task.kind === 'collect' || sim.task.kind === 'sample');
     const to = busy ? 1.25 + (calm ? 0 : 0.3 * Math.sin(t * 2.2)) : 0.12;
     this.boom.rotation.y += (to - this.boom.rotation.y) * 0.08;
+    if (!calm) this.cloth.rotation.y = 0.35 * Math.sin(t * 3.1) + 0.12 * Math.sin(t * 7.3);
     const k = Math.min(1, speed / CONFIG.boat.maxSpeed);
     this.bow.visible = k > 0.08;
     (this.bow.material as T.MeshBasicMaterial).opacity = 0.75 * k;
@@ -123,6 +188,14 @@ export class Boat {
     this.sacks.count = n;
     this.sacks.instanceMatrix.needsUpdate = true;
   }
+}
+
+interface Plate { c: HTMLCanvasElement; g: CanvasRenderingContext2D; map: T.CanvasTexture; mat: T.MeshBasicMaterial }
+/** Rótulo pintado sobre el casco. */
+function plate(w: number, h: number): Plate {
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), map = new T.CanvasTexture(c);
+  map.anisotropy = 8;
+  return { c, g: c.getContext('2d')!, map, mat: new T.MeshBasicMaterial({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }) };
 }
 
 /** Estela: cinta que se abre y se apaga por detrás del barco. */

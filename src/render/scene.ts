@@ -2,6 +2,7 @@ import * as T from 'three';
 import { X, Y } from '../sim/coast';
 import { RAFTS, ZONES } from '../sim/places';
 import type { Sim } from '../sim/sim';
+import type { Look } from '../look';
 import { Boat, Wake } from './boat';
 import { box, fuse, painted, tint, tube } from './kit';
 import { ground, makeLand, raftGeometry } from './land';
@@ -164,6 +165,41 @@ export class View {
   reset() {
     this.fresh = true;
     this.wake.clear();
+  }
+
+  setLook(look: Look) { this.boat.setLook(look); }
+
+  /** Giro del barco de la portada; se puede arrastrar. */
+  spin = 2.5;
+  private static readonly STAGE = { x: -1.55, z: 1.55 };
+  /** Portada: el barco dando vueltas en medio de la ría, con hueco para el panel. */
+  renderShow(sim: Sim, dt: number, calm: boolean) {
+    if (!calm) { air.t.value += dt; this.spin += dt * 0.3; }
+    const t = air.t.value, { x, z } = View.STAGE, w = innerWidth, h = innerHeight, tall = w < h;
+    for (const u of [air.bank, air.gloom, air.hint]) u.value = 0;
+    air.front.value = -99;
+    air.haze.value.copy(CLEAR);
+    this.scene.fog!.color.copy(CLEAR);
+    this.light.intensity = 0.62 * Math.PI;
+    this.sun.intensity = 0.75 * Math.PI;
+    this.rain.visible = this.marker.visible = false;
+    this.wake.clear();
+    this.wake.mesh.visible = false;
+    this.pose3d(x, z, 0.3, t, calm);
+    this.boat.update(sim, 0, t, calm);
+    if (!calm || this.fresh) this.bob(t, calm ? 0 : 1);
+    const r = tall ? 0.72 : 0.5;
+    this.camera.position.set(x + Math.cos(this.spin) * r, tall ? 0.3 : 0.2, z + Math.sin(this.spin) * r);
+    this.camera.setViewOffset(w, h, tall ? 0 : -w * 0.17, tall ? h * 0.27 : 0, w, h);
+    this.camera.lookAt(x, 0.05, z);
+    this.renderer.render(this.scene, this.camera);
+    this.camera.clearViewOffset();
+    this.wake.mesh.visible = true;
+  }
+  private pose3d(x: number, z: number, heading: number, t: number, calm: boolean) {
+    const B = this.boat.group;
+    B.position.set(x, calm ? 0 : 0.003 * Math.sin(t * 2.1), z);
+    B.rotation.set(calm ? 0 : 0.02 * Math.sin(t * 1.9), heading, calm ? 0 : 0.012 * Math.sin(t * 2.4), 'YXZ');
   }
 
   /** Devuelve si se está viendo bajo el agua. */

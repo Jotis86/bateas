@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CONFIG } from '../config';
 import { PLACES, type Pose } from '../render/scene';
+import type { Look } from '../look';
 import type { Objective } from '../sim/guide';
 import { PORTS, RAFTS, ZONES } from '../sim/places';
 import { DURATION, rankFor, type Sim, type SimEvent, type Task } from '../sim/sim';
@@ -324,12 +325,13 @@ export class Hud {
 
   // --- final
 
-  endMenu(sim: Sim, debugUsed: boolean, again: () => void): Menu {
+  endMenu(sim: Sim, look: Look, debugUsed: boolean, again: () => void): Menu {
     this.$.toast.replaceChildren();
     const result = sim.finalResult, old = read(RECORD_KEY, 0), record = !debugUsed && result > old, st = sim.stats;
     if (record) write(RECORD_KEY, Math.round(result));
     const water = result - sim.money + sim.debt;
     const lines = [
+      `${look.skipper ? `${look.skipper}, a` : 'A'} bordo del «${look.boat}», de ${look.home}.`,
       `Resultado: ${eur(result)}, con ${eur(water)} de mejillón en el agua.`,
       `Ventas: ${eur(st.soldMoney)} por ${tons(st.soldKg)}. Jornales: ${eur(st.jobMoney)}. Gastos: ${eur(st.spent)}.`,
       `Cargas rechazadas: ${st.rejected}. Contratos cumplidos: ${st.contracts}. Cuerdas perdidas por temporal: ${st.ropesLost}.`,
