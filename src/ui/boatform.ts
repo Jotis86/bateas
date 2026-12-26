@@ -2,6 +2,15 @@ import { FLAGS, flagCanvas, flagDef, type Tab } from '../flags';
 import { HOMES, MAX, PAINT, cleanName, type Look } from '../look';
 import { flagsWon, hasFlag } from '../logros';
 
+/** Su dibujo cuenta el secreto: hasta ganarla sólo se ve un paño liso y la pista. */
+const SECRET = 'findomundo';
+const blank = () => {
+  const c = Object.assign(document.createElement('canvas'), { width: 120, height: 80 }), g = c.getContext('2d')!;
+  g.fillStyle = '#6b8a92';
+  g.fillRect(0, 0, 120, 80);
+  return c;
+};
+
 /** Formulario del barco: avisa de cada cambio para verlo en 3D al momento. */
 export function boatForm(look: Look, change: (l: Look) => void): HTMLElement {
   const box = document.createElement('div'), now = { ...look };
@@ -74,7 +83,7 @@ function flagPicker(chosen: string, pick: (id: string) => void): HTMLElement {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(f.id === chosen));
       if (!free) b.className = 'locked';
-      b.append(f.id === 'ninguna' ? '✕' : flagCanvas(f.id, 80));
+      b.append(f.id === 'ninguna' ? '✕' : free || f.id !== SECRET ? flagCanvas(f.id, 80) : blank());
       b.onclick = () => {
         tell(f.id);
         if (!free) return;
