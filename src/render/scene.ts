@@ -199,6 +199,7 @@ export class View {
     this.light.intensity = 0.62 * Math.PI;
     this.sun.intensity = 0.75 * Math.PI;
     this.rain.visible = this.marker.visible = false;
+    this.calmWater();
     this.wake.clear();
     this.wake.mesh.visible = false;
     this.pose3d(x, z, 0.3, t, calm);
@@ -211,6 +212,43 @@ export class View {
     this.renderer.render(this.scene, this.camera);
     this.camera.clearViewOffset();
     this.wake.mesh.visible = true;
+  }
+  /** Polígonos abiertos: ni portada ni tarjeta enseñan los cierres de la partida. */
+  private calmWater() {
+    for (const f of this.fills) { f.fill.material = this.openFill; f.edge.material = this.openEdge; }
+  }
+
+  /** Foto del barco para la tarjeta, al tamaño pedido. */
+  photo(sim: Sim, look: Look, w: number, h: number, tall: boolean): HTMLCanvasElement {
+    const out = Object.assign(document.createElement('canvas'), { width: w, height: h }), ratio = this.renderer.getPixelRatio(), { x, z } = View.STAGE;
+    const cam = new T.PerspectiveCamera(tall ? 40 : 34, w / h, 0.05, 140), { bank, gloom, hint, front, haze } = air, old = [bank.value, gloom.value, hint.value, front.value], fog = haze.value.clone();
+    const hidden = [this.rain, this.marker, this.wake.mesh].map((o) => [o, o.visible] as const);
+    bank.value = gloom.value = hint.value = 0;
+    front.value = -99;
+    haze.value.copy(CLEAR);
+    this.scene.fog!.color.copy(CLEAR);
+    this.light.intensity = 0.62 * Math.PI;
+    this.sun.intensity = 0.75 * Math.PI;
+    for (const [o] of hidden) o.visible = false;
+    this.calmWater();
+    this.boat.setLook(look);
+    this.pose3d(x, z, 0.3, 0, true);
+    this.boat.update(sim, 0, 0, true);
+    // tres cuartos de popa: se ven el nombre, la bandera y el puente de Rande
+    const a = tall ? -3.02 : -2.85, r = tall ? 0.78 : 0.58;
+    cam.position.set(x + Math.cos(a) * r, 0.24, z + Math.sin(a) * r);
+    cam.setViewOffset(w, h, tall ? 0 : -w * 0.25, tall ? h * 0.2 : 0, w, h);
+    cam.lookAt(x, 0.06, z);
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(this.scene, cam);
+    out.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
+    this.renderer.setPixelRatio(ratio);
+    this.size();
+    [bank.value, gloom.value, hint.value, front.value] = old;
+    haze.value.copy(fog);
+    for (const [o, v] of hidden) o.visible = v;
+    return out;
   }
   private pose3d(x: number, z: number, heading: number, t: number, calm: boolean) {
     const B = this.boat.group;

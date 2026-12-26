@@ -9,6 +9,7 @@ import { isUnder } from './render/underwater';
 import { Quality } from './render/quality';
 import { View, type Pose } from './render/scene';
 import { objective } from './sim/guide';
+import { decodeReto, encodeReto, retoInHash, sameRules, who, type Reto } from './reto';
 import { Sim, type SimEvent } from './sim/sim';
 import { dropGame, loadGame, read, saveGame, write, type Loaded } from './store';
 import { Sound } from './sound';
@@ -17,6 +18,7 @@ import { eur } from './ui/format';
 import { Hud } from './ui/hud';
 import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
 import { CARDS, cardsWon, credits, discover, notebook } from './ui/notebook';
+import { sharePanel } from './ui/share';
 import { INTRO, SAY, type Line } from './ui/texts';
 
 const params = new URLSearchParams(location.search);
@@ -29,7 +31,7 @@ const STEP = CONFIG.time.step, CAPTION = 6, SEEN_KEY = 'bateas.obdulia';
 const told = new Set<string>(read<string[]>(SEEN_KEY, []));
 const saveTold = () => write(SEEN_KEY, [...told]);
 
-const newSeed = () => Number(params.get('seed')) || Math.floor(Math.random() * 2 ** 31);
+const newSeed = () => Number(params.get('seed')) >>> 0 || Math.floor(Math.random() * 2 ** 31);
 const pose = (): Pose => ({ x: sim.boat.x, z: sim.boat.z, heading: sim.boat.heading });
 
 /** Portada: aún no se juega. */
@@ -51,6 +53,9 @@ let holdOpen = false;
 /** Página abierta por encima de lo que haya (confirmar, Caderno...). */
 let over: (() => Menu) | null = null;
 let page: Page = 'main';
+/** Campaña que se juega contra alguien, y reto recién llegado por enlace. */
+let rival: Reto | null = null;
+let incoming: Reto | 'bad' | null = null;
 
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
 /** Tu barco, y cómo va quedando mientras lo pintas. */
@@ -159,10 +164,11 @@ function open(page: (() => Menu) | null) {
 }
 const pauseMenu = (): Menu => ({
   title: 'Pausa',
-  text: 'El mejillón también descansa.', extra: sound.control(),
+  text: rival ? `Reto: ${who(rival.look)} ${rival.month < CONFIG.time.months ? 'iba por' : 'acabó con'} ${eur(rival.result)}.` : 'El mejillón también descansa.', extra: sound.control(),
   options: [
     { label: 'Seguir', detail: '', run: togglePause },
     { label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) },
+    { label: 'Compartir', detail: 'Tu barco y cómo vas, con un reto', run: () => open(shareMenu) },
     { label: 'Repetir las explicaciones', detail: 'Obdulia te lo vuelve a contar todo según vaya saliendo', run: () => { told.clear(); saveTold(); hud.toast('Obdulia coge aire'); } },
     { label: 'Guardar y salir a la portada', detail: 'Seguirás justo donde lo dejas', run: toCover },
   ],
@@ -175,6 +181,7 @@ function coverMenu(): Menu {
   const s = stored, ok = s.kind === 'ok' ? s.saved.sim : null, options = [];
   if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» · Mes ${ok.month + 1} de ${CONFIG.time.months} · ${eur(ok.money - ok.debt)}`, run: resumeSaved });
   options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : toBoat()) });
+  if (incoming) return retoMenu(!!ok);
   options.push({ label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) });
   options.push({ label: 'Créditos', detail: 'De dónde sale cada cosa', run: () => open(creditsMenu) });
   return {
@@ -185,6 +192,50 @@ function coverMenu(): Menu {
     foot: 'La campaña se guarda sola, pero sólo en este navegador. Mareas, precios y cierres son inventados: no sirve para saber si una zona está abierta. Costa: © colaboradores de OpenStreetMap.',
   };
 }
+/** Lo que enseña la portada si has llegado con un reto. */
+function retoMenu(busy: boolean): Menu {
+  const r = incoming!, home = { label: 'Ir a la portada', detail: '', run: () => { incoming = null; keep0 = false; } };
+  if (r === 'bad') return { title: 'Reto roto', cls: 'coverpage', text: 'El enlace está cortado o alguien lo ha tocado. Pide que te lo manden otra vez.', options: [home], esc: 0 };
+  const done = r.month >= CONFIG.time.months, n = who(r.look);
+  return {
+    title: 'Te retan', cls: 'coverpage reto', esc: -1,
+    text: done ? `${n}, a bordo del «${r.look.boat}», acabó con ${eur(r.result)}. Te toca la misma campaña: mismos precios, mareas y temporales.` : `${n}, a bordo del «${r.look.boat}», iba por ${eur(r.result)} en el mes ${r.month + 1}. Te toca la misma campaña: mismos precios, mareas y temporales.`,
+    alert: sameRules(r) ? undefined : 'Este reto es de otra versión del juego. Puedes jugar la campaña, pero no será igual y la comparación no vale.',
+    options: [
+      { label: 'Aceptar el reto', detail: busy ? 'Borra la campaña que tienes a medias' : '', run: () => { rivalNext = r; if (busy) open(eraseMenu); else toBoat(); } },
+      { label: 'Ahora no', detail: busy ? 'Conservas tu campaña' : '', run: home.run },
+    ],
+  };
+}
+let rivalNext: Reto | null = null;
+/** Mira si la dirección trae un reto, y la limpia para que recargar no lo repita. */
+function readHash() {
+  const code = retoInHash(location.hash);
+  if (code === null) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  incoming = decodeReto(code) ?? 'bad';
+  if (!cover) { if (ended) { cover = true; hud.setCover(true); stored = { kind: 'none' }; } else toCover(); }
+  over = null;
+  lines = [];
+  hud.hush();
+  showMenu();
+}
+addEventListener('hashchange', readHash);
+/** Cómo quedas frente a quien te retó. */
+function versus(result: number): string {
+  if (!rival) return '';
+  const n = who(rival.look), d = Math.round(result) - rival.result;
+  if (!sameRules(rival)) return `${n} hizo ${eur(rival.result)}, pero con otra versión del juego: no se puede comparar.`;
+  if (rival.month < CONFIG.time.months) return `${n} iba por ${eur(rival.result)} en el mes ${rival.month + 1} cuando te retó. Pregunta cómo acabó.`;
+  return d > 0 ? `Reto ganado: le sacas ${eur(d)} a ${n}. Que se note lo justo.` : d < 0 ? `Reto perdido: ${n} te saca ${eur(-d)}. El mar es muy suyo.` : `Empate exacto con ${n}. Eso no pasa ni en las novelas.`;
+}
+/** A mitad o al final. Con el tiempo acelerado no hay reto: no sería justo. */
+const shareMenu = (): Menu => ({
+  title: 'Compartir', cls: 'reading', text: debugUsed ? 'Con el tiempo acelerado se comparte la tarjeta, pero no el reto.' : '',
+  extra: sharePanel(sim, look, (l, w, h, s) => view.photo(sim, l, w, h, s === 'tall'), !debugUsed, (t, c) => hud.toast(t, c)),
+  options: [back],
+});
+
 const back = { label: 'Volver', detail: '', run: () => open(null) };
 const notebookMenu = (): Menu => ({
   title: 'Caderno', cls: 'reading',
@@ -196,7 +247,7 @@ const eraseMenu = (): Menu => ({
   title: '¿Borrar la campaña?',
   text: 'Tienes una a medias. Si empiezas otra, esa se va al fondo y no vuelve.',
   options: [
-    { label: 'No, la conservo', detail: '', run: () => open(null) },
+    { label: 'No, la conservo', detail: '', run: () => { rivalNext = null; open(null); } },
     { label: 'Sí, empezar otra', detail: '', run: toBoat },
   ],
   esc: 0,
@@ -213,13 +264,13 @@ const boatMenu = (): Menu => ({
     { label: 'Zarpar', detail: '', run: () => { look = cleanLook(draft); saveLook(look); start(); } },
     { label: 'Sorpréndeme', detail: '', run: () => { draft = surprise(draft); view.setLook(draft); } },
     { label: 'Saltar esto', detail: '', run: () => { view.setLook(look); start(); } },
-    { label: 'Volver', detail: '', run: () => { view.setLook(look); open(null); } },
+    { label: 'Volver', detail: '', run: () => { rivalNext = null; view.setLook(look); open(null); } },
   ],
 });
 
 function autosave() {
   if (cover || ended || intro !== null) return;
-  if (!saveGame(sim, { debugUsed, lines, reto: null }) && !warnedSave) {
+  if (!saveGame(sim, { debugUsed, lines, reto: rival ? encodeReto(rival) : null }) && !warnedSave) {
     warnedSave = true;
     hud.toast('Este navegador no deja guardar la campaña', 'bad');
   }
@@ -236,8 +287,10 @@ function toCover() {
   view.reset();
 }
 /** Prepara la mesa para una partida, nueva o guardada. */
-function play(next: Sim) {
+function play(next: Sim, against: Reto | null = null) {
   sim = next;
+  rival = against;
+  incoming = rivalNext = null;
   prev = pose();
   cover = paused = ended = debugUsed = holdOpen = false;
   over = null;
@@ -253,14 +306,15 @@ function play(next: Sim) {
 function resumeSaved() {
   if (stored.kind !== 'ok') return;
   const { extra } = stored.saved;
-  play(stored.saved.sim);
+  play(stored.saved.sim, extra.reto ? decodeReto(extra.reto) : null);
   debugUsed = extra.debugUsed;
   lines = extra.lines;
   showLine();
   if (!lines.length) resume();
 }
 function start() {
-  play(new Sim(newSeed()));
+  const r = rivalNext;
+  play(new Sim(r ? r.seed : newSeed()), r);
   begin();
 }
 let endMenu: Menu;
@@ -304,7 +358,7 @@ function drain() {
       ended = true;
       lines = [];
       dropGame();
-      endMenu = hud.endMenu(sim, look, debugUsed, toCover);
+      endMenu = hud.endMenu(sim, look, debugUsed, versus(sim.finalResult), () => open(shareMenu), toCover);
       hud.hush();
       showMenu();
     }
@@ -411,6 +465,7 @@ function frame(now: number) {
 }
 hud.setCover(true);
 showMenu();
+readHash();
 requestAnimationFrame(frame);
 
 if (import.meta.env.DEV) Object.assign(window, { __sim: () => sim, __view: view, __sound: sound });

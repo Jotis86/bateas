@@ -340,13 +340,14 @@ export class Hud {
 
   // --- final
 
-  endMenu(sim: Sim, look: Look, debugUsed: boolean, again: () => void): Menu {
+  endMenu(sim: Sim, look: Look, debugUsed: boolean, rival: string, share: () => void, again: () => void): Menu {
     this.$.toast.replaceChildren();
     const result = sim.finalResult, old = read(RECORD_KEY, 0), record = !debugUsed && result > old, st = sim.stats;
     if (record) write(RECORD_KEY, Math.round(result));
     const water = result - sim.money + sim.debt;
     const lines = [
       `${look.skipper ? `${look.skipper}, a` : 'A'} bordo del «${look.boat}», de ${look.home}.`,
+      rival,
       `Resultado: ${eur(result)}, con ${eur(water)} de mejillón en el agua.`,
       `Ventas: ${eur(st.soldMoney)} por ${tons(st.soldKg)}. Jornales: ${eur(st.jobMoney)}. Gastos: ${eur(st.spent)}.`,
       `Cargas rechazadas: ${st.rejected}. Contratos cumplidos: ${st.contracts}. Cuerdas perdidas por temporal: ${st.ropesLost}.`,
@@ -354,6 +355,6 @@ export class Hud {
       record ? '¡Récord nuevo! Hoy invitas tú.' : `Récord: ${eur(old)}.`,
       debugUsed ? 'Con el tiempo acelerado no se guarda récord.' : '',
     ];
-    return { title: rankFor(result), text: lines.filter(Boolean).join('\n'), options: [{ label: 'Otra campaña', detail: 'Vuelve a la portada', run: again }] };
+    return { title: rankFor(result), text: lines.filter(Boolean).join('\n'), options: [{ label: 'Compartir', detail: 'Tarjeta con tu barco y un reto para quien se atreva', run: share }, { label: 'Otra campaña', detail: 'Vuelve a la portada', run: again }] };
   }
 }
