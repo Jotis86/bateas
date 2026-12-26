@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
 import { BOUNDS, shore, shoreNormal } from './coast';
+import { current } from './edge';
 import { OPEN_SEA, chores, edge, exposure, front, schedule, type Job, type JobKind, type Storm, type Tide, type Variant } from './events';
 import { OWN_SPOTS, OWN_ZONES, PORTS, RAFTS, ZONES, pushOut, raftDistance, type PortDef } from './places';
 import { between, makeRng, type SavedRng } from './rng';
@@ -993,6 +994,13 @@ export class Sim {
     side *= Math.exp(-(still ? B.brakeWhenMoored : B.lateralGrip) * dt);
     b.vx = along * fx - side * fz;
     b.vz = along * fz + side * fx;
+    // en el fin del mundo la corriente devuelve a casa; los topes de abajo ya sólo son un seguro
+    const flow = still ? null : current(b.x, b.z, b.heading);
+    if (flow) {
+      b.x += flow.x * dt;
+      b.z += flow.z * dt;
+      b.heading += flow.turn * dt;
+    }
     b.x = clamp(b.x + b.vx * dt, BOUNDS.west + 0.3, BOUNDS.east - 0.3);
     b.z = clamp(b.z + b.vz * dt, BOUNDS.north + 0.3, BOUNDS.south - 0.3);
 
