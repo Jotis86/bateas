@@ -66,6 +66,12 @@ export class View {
   private openEdge = new T.LineBasicMaterial({ color: '#43e6a0' });
   private shutEdge = new T.LineBasicMaterial({ color: '#ff4a36' });
   private poles = new Map<number, { mesh: T.Group; color: string }>();
+  // las banderas de las bateas van y vienen toda la campaña: comparten piezas para no llenar la memoria
+  private pennant = new T.PlaneGeometry(0.1, 0.06).translate(0.05, 0, 0);
+  private staff = fuse([tube(0.0045, 0.25, '#f5f1e6', 0, 0.155, 0), tint(new T.SphereGeometry(0.009, 8, 6), '#ffb000', 0, 0.283, 0)]);
+  private staffPaint = painted();
+  private jobCloth = new T.MeshBasicMaterial({ color: '#ffffff', side: T.DoubleSide });
+  private ownCloth = new T.MeshBasicMaterial({ color: '#d8662f', side: T.DoubleSide });
   private under = new Underwater();
   private look = new T.Vector3();
   private tmp = new T.Object3D();
@@ -164,9 +170,9 @@ export class View {
     for (const [spot, color] of want) {
       if (this.poles.has(spot)) continue;
       const mesh = new T.Group(), r = RAFTS[spot];
-      const cloth = new T.Mesh(new T.PlaneGeometry(0.1, 0.06).translate(0.05, 0, 0), new T.MeshBasicMaterial({ color, side: T.DoubleSide }));
+      const cloth = new T.Mesh(this.pennant, color === '#ffffff' ? this.jobCloth : this.ownCloth);
       cloth.position.y = 0.245;
-      mesh.add(new T.Mesh(fuse([tube(0.0045, 0.25, '#f5f1e6', 0, 0.155, 0), tint(new T.SphereGeometry(0.009, 8, 6), '#ffb000', 0, 0.283, 0)]), painted()), cloth);
+      mesh.add(new T.Mesh(this.staff, this.staffPaint), cloth);
       mesh.position.set(r.x, 0, r.z);
       this.scene.add(mesh);
       this.poles.set(spot, { mesh, color });
