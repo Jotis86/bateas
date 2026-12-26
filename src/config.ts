@@ -68,6 +68,11 @@ export const CONFIG = {
     /** Cada mes, cada comprador de cada puerto multiplica su precio por algo entre estos dos. */
     factorMin: 0.8,
     factorMax: 1.2,
+    /** Depuradora servida: por tonelada vendida hace poco en ese puerto baja esto el precio, con este suelo. */
+    glutPerTon: 0.05,
+    glutFloor: 0.6,
+    /** Meses en que se olvida la mitad de lo vendido. */
+    glutHalfLife: 1,
     /** Al final, el mejillón del agua vale hasta esta parte de su precio, en proporción a la talla. */
     finalWaterFactor: 0.5,
   },
@@ -144,7 +149,7 @@ export const CONFIG = {
   rough: { beat: 0.16, cut: 0.06, lift: 0.06 },
 
   /** Mes (desde 0) en que aparece cada novedad: nunca dos en el mismo. */
-  unlock: { sow: 1, split: 2, upgrades: 3, contracts: 4, jobs: 5, storm: 6, tide: 8, crew: 9, sample: 10 },
+  unlock: { sow: 1, split: 2, upgrades: 3, contracts: 4, jobs: 5, storm: 6, crew: 7, tide: 8, sample: 9, analysis: 10, glut: 11 },
 
   tide: {
     /** Episodios de verdad y falsas alarmas por partida. */

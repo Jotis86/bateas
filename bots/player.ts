@@ -166,7 +166,9 @@ export class Player {
       // si aún crece y sobra plazo, espera a que dé más kilos
       const spare = (c.until - sim.time) / MONTH;
       const enough = r.ropes * ropeKg(r.size) * r.stock >= need || spare < 1.3 || r.size > C.contract.sizeTo - 0.8;
-      if (need > 100 && enough) return Math.min(need, kg) * (C.market.cannery + c.bonus / c.kg) + Math.max(0, kg - need) * C.market.cannery;
+      // el contrato no compensa si la carga puede acabar tumbando la bodega
+      const safe = this.s.reacts && sim.tide?.toxic ? 1 - 0.8 * sim.zoneRisk(zone) : 1;
+      if (need > 100 && enough) return safe * Math.min(need, kg) * (C.market.cannery + c.bonus / c.kg) + safe * Math.max(0, kg - need) * C.market.cannery;
     }
     let from: number = this.s.harvestAt;
     if (left < 1.5) from = Math.min(from, C.cycle.canneryFrom);

@@ -92,9 +92,19 @@ describe('marea roja', () => {
   });
 });
 
+describe('avisos solapados', () => {
+  it('un aviso nuevo manda aunque queden polígonos cerrados del anterior', () => {
+    const sim = games.find((g) => g.tides.some((t, i) => i > 0 && g.tides[i - 1].end > t.warnAt))!;
+    const i = sim.tides.findIndex((t, k) => k > 0 && sim.tides[k - 1].end > t.warnAt);
+    const s = new Sim(sim.seed);
+    s.time = s.tides[i].warnAt + 0.5;
+    expect(s.tide).toBe(s.tides[i]);
+  });
+});
+
 describe('análisis en puerto', () => {
   const sell = (bad: number, good: number, tries = 120) => {
-    const { t, zone, c } = beforeTide(), safe = t.closes.findIndex((q) => !q);
+    const { t, zone, c } = beforeTide(C.unlock.analysis), safe = t.closes.findIndex((q) => !q);
     let rejected = 0;
     for (let i = 0; i < tries; i++) {
       const sim = new Sim(1000 + i);
@@ -118,7 +128,7 @@ describe('análisis en puerto', () => {
     expect(half).toBeLessThan(all);
   });
   it('el riesgo se ve venir y se puede tirar un lote', () => {
-    const { sim, zone, t, c } = beforeTide();
+    const { sim, zone, t, c } = beforeTide(C.unlock.analysis);
     sim.cargo = [{ zone, size: 9, kg: 1000, time: c.from - 5 }, { zone, size: 9, kg: 1000, time: 0 }];
     sim.time = Math.max(t.start, c.from) + 0.5;
     expect(sim.riskLevel(sim.lotRisk(sim.cargo[0]))).toBe('high');
@@ -152,6 +162,27 @@ describe('temporal', () => {
   it('suelta cuerdas si no refuerzas; si refuerzas, no', () => {
     expect(storm(false)).toBeLessThan(C.raft.ropes);
     expect(storm(true)).toBe(C.raft.ropes);
+  });
+});
+
+describe('depuradora servida', () => {
+  it('desde su mes, vender seguido en un puerto baja el precio allí, y se recupera', () => {
+    const sell = (month: number) => {
+      const sim = new Sim(1);
+      later(sim, month);
+      sim.cargo = [{ zone: 0, size: 9, kg: 4000, time: 0 }];
+      moorAt(sim, PORTS[0]);
+      const other = sim.appetite(1);
+      sim.sellTo('depurator');
+      expect(sim.appetite(1)).toBe(other);
+      return sim;
+    };
+    expect(sell(C.unlock.glut - 1).appetite(0)).toBe(1);
+    const sim = sell(C.unlock.glut), low = sim.appetite(0);
+    expect(low).toBeCloseTo(1 - 4 * C.market.glutPerTon);
+    sim.castOff();
+    run(sim, 2 * MONTH);
+    expect(sim.appetite(0)).toBeGreaterThan(0.94);
   });
 });
 

@@ -124,8 +124,9 @@ export function portMenu(sim: Sim, port: number, page: Page, go: (p: Page) => vo
     const q = sim.quote(port, b);
     const elsewhere = sim.ports.map((_, i) => ({ i, money: sim.quote(i, b).money })).sort((x, y) => y.money - x.money)[0];
     const tip = q.kg && elsewhere.i !== port && elsewhere.money > q.money * 1.05 ? `. En ${PORTS[elsewhere.i].name} dan ${eur(elsewhere.money)}` : '';
+    const off = b === 'depurator' ? 1 - sim.appetite(port, q.kg / 2) : 0, served = off > 0.03 ? `. Va servida: paga un ${percent(off)} menos` : '';
     options.push(q.kg > 0
-      ? { label: `Vender a la ${name}: ${eur(q.money)}`, detail: `Se lleva ${tons(q.kg)}${tip}`, run: () => sim.sellTo(b) }
+      ? { label: `Vender a la ${name}: ${eur(q.money)}`, detail: `Se lleva ${tons(q.kg)}${served}${tip}`, run: () => sim.sellTo(b) }
       : { label: `Vender a la ${name}`, detail: cargo > 1 ? `Lo quiere de ${from} meses o más` : `Paga ${eurKg(sim.price(port, b, C.cycle.bestFrom))}. No llevas nada` });
   };
   buyer('depurator', 'depuradora', C.cycle.depuratorFrom);

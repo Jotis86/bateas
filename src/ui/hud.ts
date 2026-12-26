@@ -100,7 +100,8 @@ export class Hud {
     }
     if (tide) {
       const n = sim.closed.filter(Boolean).length;
-      list.push(this.isWarning(sim) ? ['warn', `Suben las microalgas: ${percent(sim.tideChance)} de marea roja`] : ['bad', `Marea roja: ${n} ${n === 1 ? 'polígono cerrado' : 'polígonos cerrados'}`]);
+      if (this.isWarning(sim)) list.push(['warn', `Suben las microalgas: ${percent(sim.tideChance)} de marea roja`]);
+      if (n || !this.isWarning(sim)) list.push(['bad', n ? `Marea roja: ${n} ${n === 1 ? 'polígono cerrado' : 'polígonos cerrados'}` : 'Marea roja: entra por la boca']);
     }
     if (c) list.push(['', `Contrato en ${PORTS[c.port].name}: ${tons(c.delivered + sim.contractKg())} de ${tons(c.kg)} · ${clock(c.until)}`]);
     if (sim.rejectRisk() > 0) lotText(sim).forEach((t, i) => list.push([{ low: '', medium: 'warn', high: 'bad' }[sim.riskLevel(sim.lotRisk(sim.cargo[i]))], t]));

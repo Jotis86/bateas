@@ -37,7 +37,7 @@ let intro: number | null = null;
 /** Frases pendientes. Mientras haya una, el juego espera. */
 let lines: string[] = [];
 /** Lo que Obdulia dirá en cuanto sueltes la tarea: no te corta a media cuerda. */
-let later: Line[] = [];
+let later: [Line, string][] = [];
 let holdOpen = false;
 let page: Page = 'main';
 
@@ -71,7 +71,7 @@ function onKey(code: string) {
 function tell(line: Line, zone = '') {
   if (told.has(line)) return;
   if (sim.task) {
-    if (!later.includes(line)) later.push(line);
+    if (!later.some(([l]) => l === line)) later.push([line, zone]);
     return;
   }
   told.add(line);
@@ -194,7 +194,7 @@ function explain(e: SimEvent) {
   if (e.type === 'stormWarning') tell('storm');
   if (e.type === 'tideWarning') tell('tide');
   if (e.type === 'rejected') tell('rejected');
-  if (e.type === 'month') for (const k of ['upgrades', 'crew', 'sample'] as const) if (e.month === CONFIG.unlock[k]) tell(k);
+  if (e.type === 'month') for (const k of ['upgrades', 'crew', 'sample', 'glut'] as const) if (e.month === CONFIG.unlock[k]) tell(k);
   if (e.type === 'splitLate' || e.type === 'overripe') tell(e.type, zoneName(sim.rafts[e.raft].spot));
   if (e.type === 'bought' && e.upgrade === 'raft') tell('raft', zoneName(sim.rafts[sim.rafts.length - 1].spot));
   if (e.type === 'finalWarning') {
@@ -236,7 +236,7 @@ function frame(now: number) {
     drain();
     if (!sim.task && !ended) {
       if (sim.rejectRisk() >= CONFIG.analysis.medium) tell('risk');
-      for (const k of later.splice(0)) tell(k);
+      for (const [k, zone] of later.splice(0)) tell(k, zone);
     }
   }
   // interpola entre los dos últimos pasos: sin tirones en pantallas de 120 Hz

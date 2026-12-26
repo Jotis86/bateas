@@ -32,6 +32,7 @@ export const SAY = {
   rejected: () => 'Análisis malo: todo al contenedor. Mejor eso que mandar a medio Vigo a urgencias.',
   crew: () => 'En puerto hay un marinero que busca barco. Elige una tarea y te la hará más fácil, sin sueldo ni conversación.',
   sample: () => 'Cuando avisen de microalgas, ya puedes tomar muestra en tus bateas. No lo aclara todo, pero ayuda a decidir.',
+  glut: () => 'Hay mucho mejillón este año, y la depuradora que ya va servida paga menos. Reparte: otro puerto, la conservera o un mes de paciencia.',
   final: () => `Quedan ${CONFIG.time.finalWarning} segundos. Lo que lleves a bordo no cuenta; lo del agua, la mitad como mucho.`,
 };
 export type Line = keyof typeof SAY;

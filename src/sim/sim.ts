@@ -40,7 +40,7 @@ export interface Raft {
 }
 export interface Job { id: number; spot: number; task: JobKind; variant: Variant; pay: number; expires: number }
 export interface Contract { port: number; kg: number; delivered: number; bonus: number; /** Último instante para entregar. */ until: number }
-export interface Port { def: PortDef; factor: Record<Buyer, number> }
+export interface Port { def: PortDef; factor: Record<Buyer, number>; /** Kilos que la depuradora aún tiene de ti. */ served: number }
 export interface Lot {
   zone: number;
   size: number;
@@ -204,7 +204,7 @@ export class Sim {
       stage: !size ? 'empty' : size < C.cycle.splitFrom ? 'cria' : 'engorde',
     });
     this.rafts = [raft(OWN_SPOTS[0], C.start.ready), raft(OWN_SPOTS[1], 0), raft(OWN_SPOTS[2], C.start.half)];
-    this.ports = PORTS.map((def) => ({ def, factor: { depurator: 1, cannery: 1 } }));
+    this.ports = PORTS.map((def) => ({ def, factor: { depurator: 1, cannery: 1 }, served: 0 }));
     this.rollPrices();
     // sale del muelle proa a la ría
     const [nx, nz] = shoreNormal(this.boat.x, this.boat.z);
@@ -229,13 +229,19 @@ export class Sim {
   }
 
   /** €/kg de hoy para una talla. */
-  price(port: number, buyer: Buyer, size: number) { return basePrice(size, buyer) * this.ports[port].factor[buyer]; }
+  price(port: number, buyer: Buyer, size: number, extra = 0) { return basePrice(size, buyer) * this.ports[port].factor[buyer] * (buyer === 'depurator' ? this.appetite(port, extra) : 1); }
+  /** Ganas que le quedan a la depuradora de un puerto, 1 = todas, si además le vendes `extra` kg. */
+  appetite(port: number, extra = 0): number {
+    if (!this.unlocked('glut')) return 1;
+    return Math.max(C.market.glutFloor, 1 - (C.market.glutPerTon * (this.ports[port].served + extra)) / 1000);
+  }
 
   /** Lo que un comprador se llevaría de tu bodega y lo que pagaría. */
   quote(port: number, buyer: Buyer): { kg: number; money: number } {
     let kg = 0, money = 0;
     for (const l of this.cargo) {
-      const p = this.price(port, buyer, l.size);
+      // cada lote se paga con lo ya vendido más su propia mitad
+      const p = this.price(port, buyer, l.size, kg + l.kg / 2);
       if (p > 0) { kg += l.kg; money += l.kg * p; }
     }
     return { kg, money };
@@ -245,8 +251,14 @@ export class Sim {
 
   // --- marea roja: lo que se puede saber
 
-  /** Aviso o episodio en curso. */
-  get tide(): Tide | null { return this.tides.find((t) => this.time >= t.warnAt && this.time < Math.max(t.end, t.start)) ?? null; }
+  /** Aviso o episodio en curso: el último, aunque queden polígonos cerrados del anterior. */
+  get tide(): Tide | null {
+    for (let i = this.tides.length - 1; i >= 0; i--) {
+      const t = this.tides[i];
+      if (this.time >= t.warnAt) return this.time < Math.max(t.end, t.start) ? t : null;
+    }
+    return null;
+  }
   /** ¿Ya se ha tomado muestra en este aviso? */
   sampled = false;
   get front() { return Math.max(OPEN_SEA, ...this.tides.map((t) => front(t, this.time))); }
@@ -269,12 +281,12 @@ export class Sim {
   private toxic(l: Lot): boolean {
     return this.tides.some((t) => {
       const c = t.closes[l.zone];
-      return !!c && l.time > c.from - C.tide.toxicLead && l.time < c.to;
+      return t.toxic && !!c && l.time > c.from - C.tide.toxicLead && l.time < c.to;
     });
   }
   /** Riesgo estimado de un lote, 0 a 1, sólo con lo que ya se sabe. */
   lotRisk(l: Lot): number {
-    const seen = this.tides.filter((t) => this.time >= t.warnAt);
+    const seen = this.tides.filter((t) => t.toxic && this.time >= t.warnAt);
     let risk = 0;
     for (const t of seen) {
       const c = t.closes[l.zone];
@@ -419,6 +431,7 @@ export class Sim {
     this.passed = this.cargo;
     this.earn(money);
     this.book(buyer, kg, money);
+    if (buyer === 'depurator') this.ports[port].served += kg;
     this.events.push({ type: 'sold', buyer, kg, money });
     return true;
   }
@@ -583,6 +596,7 @@ export class Sim {
     const before = this.time;
     this.time += dt;
     this.rafts.forEach((r, i) => this.grow(r, i, dt / C.time.secondsPerMonth));
+    for (const p of this.ports) p.served *= 0.5 ** (dt / C.time.secondsPerMonth / C.market.glutHalfLife);
     if (!this.warned && this.timeLeft <= C.time.finalWarning) {
       this.warned = true;
       this.events.push({ type: 'finalWarning' });

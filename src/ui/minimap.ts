@@ -19,8 +19,6 @@ export class Minimap {
     this.el.setAttribute('aria-label', 'Mapa de la ría');
     this.k = this.el.width / (VIEW.east - VIEW.west);
     const g = this.land.getContext('2d')!;
-    g.fillStyle = '#0e7c86';
-    g.fillRect(0, 0, this.land.width, this.land.height);
     g.fillStyle = '#a9c795';
     for (const ring of RINGS) {
       g.beginPath();
@@ -43,13 +41,15 @@ export class Minimap {
 
   draw(sim: Sim, pose: Pose, goal: { x: number; z: number }) {
     const { g } = this, u = this.el.width / 300;
-    g.drawImage(this.land, 0, 0);
+    g.fillStyle = '#0e7c86';
+    g.fillRect(0, 0, this.el.width, this.el.height);
     // agua roja, hasta donde ha llegado
     const f = Math.min(this.el.width, this.at(sim.front, 0)[0]);
     if (f > 0) {
-      g.fillStyle = '#c0391f80';
+      g.fillStyle = '#c0391fa0';
       g.fillRect(0, 0, f, this.el.height);
     }
+    g.drawImage(this.land, 0, 0);
     // cerrados: aspa y borde, para no depender del color
     ZONES.forEach((z, i) => {
       if (!sim.closed[i]) return;

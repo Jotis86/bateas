@@ -13,6 +13,8 @@ export interface Tide {
   advance: number;
   reach: number;
   /** Cierre por polígono; null si el frente no llega. */
+  /** ¿Puede dejar toxina a bordo? Las primeras se cierran a tiempo: así el análisis se aprende aparte. */
+  toxic: boolean;
   closes: ({ from: number; to: number } | null)[];
   /** Cuándo se acaba del todo, con la ría reabierta. */
   end: number;
@@ -56,7 +58,8 @@ export function makeTide(rng: Rng, warnAt: number, real: boolean): Tide {
     return { from, to: Math.max(from + length, gone + T.reopenAfter) };
   });
   const end = Math.max(start, ...closes.map((c) => c?.to ?? 0));
-  return { warnAt, chance, real, start, advance, reach, closes, end };
+  const toxic = warnAt >= CONFIG.unlock.analysis * CONFIG.time.secondsPerMonth;
+  return { warnAt, toxic, chance, real, start, advance, reach, closes, end };
 }
 
 export interface Storm { warnAt: number; start: number; end: number }
