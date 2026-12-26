@@ -102,6 +102,18 @@ small{font-size:13px;color:#3c5960}
 .volume svg{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;width:100%;height:100%}
 .volume input{flex:1;height:44px;accent-color:var(--sea);touch-action:none}
 
+#modal.reading>div{width:min(640px,100%)}
+.notebook,.credits{display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:min(56vh,560px);overscroll-behavior:contain;touch-action:pan-y}
+.notebook details,.notebook .locked{flex:none;border-radius:11px;background:var(--soft);padding:0 14px}
+.notebook summary{cursor:pointer;font-weight:800;min-height:46px;display:flex;align-items:center;padding-top:3px}
+.notebook summary::after{content:'+';margin-left:auto;font-size:22px;color:var(--sea)}.notebook [open] summary::after{content:'−'}
+.notebook details p{padding-bottom:10px}
+.notebook .locked{background:none;border:2px dashed #b9d2d4;padding:8px 12px 5px;color:#5a7278}.notebook .locked b,.notebook .locked small{display:block}
+.tag{display:inline-block;border-radius:6px;padding:2px 8px 0;margin-right:7px;font-size:13px;color:#fff;background:var(--open)}.tag.game{background:#b94f1e}
+.src{font-size:13px;color:#3c5960}
+a{color:#0a5f68}
+.credits p{padding:3px 0}
+
 /* --- pantalla táctil --- */
 #stickzone,#act,#tools{display:none}
 .touch #debug,.touch #prompt{display:none}

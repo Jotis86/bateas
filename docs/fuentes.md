@@ -45,6 +45,10 @@ El juego no sirve para saber si una zona está abierta. La ría de Vigo-Baiona t
 - **Relieve, villas y puente.** Siguen la maqueta: montes generados, no topografía real. Las Cíes se han levantado para que se reconozcan.
 - **Bajo el agua.** Tamaños y colores de la maqueta, exagerados para que se vean. Las manchas que preceden a la marea son un recurso visual, no una señal real.
 
+## Caderno
+
+Las doce fichas (`src/ui/notebook.ts`) usan sólo lo que figura arriba, cada una con su enlace. Un test comprueba que toda fuente citada en el juego está en este documento. No hay ficha de temporales, vecinas ni conservera porque no se ha contrastado nada sobre ellos.
+
 ## Referencias
 
 1. Consello Regulador, *Pliego de condiciones DOP Mexillón de Galicia (2006V2020)*: https://mexillondegalicia.org/wp-content/uploads/2024/12/PLIEGO-DE-CONDICIONES-2006V2020.pdf

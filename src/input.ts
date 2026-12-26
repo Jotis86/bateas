@@ -23,11 +23,14 @@ export class Controls {
   constructor(onKey: (code: string) => void) {
     // al escribir un nombre o mover un control, las teclas son suyas
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    // lo que tenga el foco dentro de un menú (fichas, colores, enlaces) responde solo a Espacio e Intro
+    const native = (e: KeyboardEvent) => (e.code === 'Space' || e.code === 'Enter') && !!(e.target as Element).closest?.('#modal :is(button, summary, a)');
     addEventListener('keydown', (e) => {
       if (typing(e)) {
         if (e.code === 'Enter' || e.code === 'Escape') (e.target as HTMLElement).blur();
         return;
       }
+      if (native(e)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code in MOVE || e.code === 'Space') e.preventDefault();
       document.body.classList.remove('touch');
@@ -36,7 +39,7 @@ export class Controls {
       this.down.add(e.code);
     });
     addEventListener('keyup', (e) => {
-      if (typing(e)) return;
+      if (typing(e) || native(e)) return;
       // sin esto, soltar espacio pulsaría el botón que tenga el foco
       if (e.code === 'Space') e.preventDefault();
       this.down.delete(e.code);

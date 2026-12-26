@@ -16,6 +16,7 @@ import { boatForm } from './ui/boatform';
 import { eur } from './ui/format';
 import { Hud } from './ui/hud';
 import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
+import { CARDS, cardsWon, credits, discover, notebook } from './ui/notebook';
 import { INTRO, SAY, type Line } from './ui/texts';
 
 const params = new URLSearchParams(location.search);
@@ -161,6 +162,7 @@ const pauseMenu = (): Menu => ({
   text: 'El mejillón también descansa.', extra: sound.control(),
   options: [
     { label: 'Seguir', detail: '', run: togglePause },
+    { label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) },
     { label: 'Repetir las explicaciones', detail: 'Obdulia te lo vuelve a contar todo según vaya saliendo', run: () => { told.clear(); saveTold(); hud.toast('Obdulia coge aire'); } },
     { label: 'Guardar y salir a la portada', detail: 'Seguirás justo donde lo dejas', run: toCover },
   ],
@@ -173,14 +175,23 @@ function coverMenu(): Menu {
   const s = stored, ok = s.kind === 'ok' ? s.saved.sim : null, options = [];
   if (ok) options.push({ label: 'Continuar', detail: `«${look.boat}» · Mes ${ok.month + 1} de ${CONFIG.time.months} · ${eur(ok.money - ok.debt)}`, run: resumeSaved });
   options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : toBoat()) });
+  options.push({ label: 'Caderno', detail: `${cardsWon()} de ${CARDS.length} fichas`, run: () => open(notebookMenu) });
+  options.push({ label: 'Créditos', detail: 'De dónde sale cada cosa', run: () => open(creditsMenu) });
   return {
     title: 'Bateas', cls: 'coverpage', esc: -1, extra: sound.control(),
     text: 'Tres bateas, un barco y dieciocho meses en la ría de Vigo.',
     alert: s.kind === 'broken' ? 'La campaña guardada está dañada y no se puede abrir. Toca empezar otra.' : s.kind === 'old' ? 'La campaña guardada es de otra versión del juego y ya no se puede seguir. Toca empezar otra.' : undefined,
     options,
-    foot: 'La campaña se guarda sola, pero sólo en este navegador. Mareas, precios y cierres son inventados: no sirve para saber si una zona está abierta.',
+    foot: 'La campaña se guarda sola, pero sólo en este navegador. Mareas, precios y cierres son inventados: no sirve para saber si una zona está abierta. Costa: © colaboradores de OpenStreetMap.',
   };
 }
+const back = { label: 'Volver', detail: '', run: () => open(null) };
+const notebookMenu = (): Menu => ({
+  title: 'Caderno', cls: 'reading',
+  text: 'Lo que vas aprendiendo, con lo real a un lado y lo que nos inventamos al otro. Se queda de una campaña a otra.',
+  extra: notebook(), options: [back],
+});
+const creditsMenu = (): Menu => ({ title: 'Créditos', cls: 'reading', text: '', extra: credits(), options: [back] });
 const eraseMenu = (): Menu => ({
   title: '¿Borrar la campaña?',
   text: 'Tienes una a medias. Si empiezas otra, esa se va al fondo y no vuelve.',
@@ -287,6 +298,8 @@ function drain() {
     hud.handle(e, sim);
     explain(e);
     noise(e);
+    const card = discover(e);
+    if (card) hud.toast(`Ficha nueva en el Caderno: ${card.title}`, 'good');
     if (e.type === 'over') {
       ended = true;
       lines = [];
