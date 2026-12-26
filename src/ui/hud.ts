@@ -6,16 +6,11 @@ import { PORTS, RAFTS, ZONES } from '../sim/places';
 import { DURATION, rankFor, type Sim, type SimEvent, type Task } from '../sim/sim';
 import { eur, months, plain, tons } from './format';
 import { TASK, VARIANT, lotText, percent, raftState, zoneName, type Menu } from './menus';
+import { read, write } from '../store';
 import { Minimap } from './minimap';
 import { OBDULIA } from './obdulia';
 
 const RECORD_KEY = 'bateas.record.v2';
-function readRecord(): number {
-  try { return Number(localStorage.getItem(RECORD_KEY)) || 0; } catch { return 0; }
-}
-function saveRecord(v: number) {
-  try { localStorage.setItem(RECORD_KEY, String(Math.round(v))); } catch { /* modo privado: sin récord */ }
-}
 
 const good = (q: number) => (q > 0.85 ? '¡Clavado!' : q > 0.4 ? 'Pasable' : 'Mal');
 
@@ -58,6 +53,8 @@ export class Hud {
 
   /** Oculta el panel de juego durante el arranque. */
   setPlaying(on: boolean) { document.body.classList.toggle('intro', !on); }
+  /** En la portada sólo se ven la ría y el menú. */
+  setCover(on: boolean) { document.body.classList.toggle('cover', on); }
 
   update(sim: Sim, pose: Pose, goal: Objective, camera: T.PerspectiveCamera, dt: number, speed: number, debugUsed: boolean, under: boolean) {
     const $ = this.$;
@@ -258,11 +255,13 @@ export class Hud {
     if (!menu.options[this.selected].run) this.move(1);
     const m = this.$.modal;
     m.hidden = false;
+    m.className = menu.cls ?? '';
     m.replaceChildren();
     const box = document.createElement('div');
     const h = document.createElement('h1'), p = document.createElement('p'), list = document.createElement('div');
     h.textContent = menu.title;
     p.textContent = menu.text;
+    p.hidden = !menu.text;
     list.className = 'opts';
     menu.options.forEach((o, i) => {
       const b = document.createElement('button');
@@ -270,7 +269,8 @@ export class Hud {
       b.innerHTML = '<kbd></kbd><span><b></b><small></small></span>';
       b.querySelector('kbd')!.textContent = String(i + 1);
       b.querySelector('b')!.textContent = o.label;
-      b.querySelector('small')!.textContent = o.detail;
+      if (o.detail) b.querySelector('small')!.textContent = o.detail;
+      else b.querySelector('small')!.remove();
       b.onclick = () => this.pick(i);
       list.append(b);
     });
@@ -281,8 +281,16 @@ export class Hud {
       a.textContent = menu.alert;
       box.append(a);
     }
+    if (menu.extra) box.append(menu.extra);
     box.append(list);
+    if (menu.foot) {
+      const f = document.createElement('small');
+      f.className = 'foot';
+      f.textContent = menu.foot;
+      box.append(f);
+    }
     m.append(box);
+    m.scrollTop = 0;
     this.mark();
   }
   closeMenu() {
@@ -295,7 +303,7 @@ export class Hud {
     if (code === 'ArrowDown' || code === 'KeyS') this.move(1);
     else if (code === 'ArrowUp' || code === 'KeyW') this.move(-1);
     else if (code === 'Space' || code === 'Enter') return this.pick(this.selected);
-    else if (code === 'Escape') return this.pick(this.menu.options.length - 1);
+    else if (code === 'Escape') return this.pick(this.menu.esc ?? this.menu.options.length - 1);
     else if (/^(Digit|Numpad)[1-9]$/.test(code)) return this.pick(Number(code.slice(-1)) - 1);
     this.mark();
   }
@@ -318,8 +326,8 @@ export class Hud {
 
   endMenu(sim: Sim, debugUsed: boolean, again: () => void): Menu {
     this.$.toast.replaceChildren();
-    const result = sim.finalResult, old = readRecord(), record = !debugUsed && result > old, st = sim.stats;
-    if (record) saveRecord(result);
+    const result = sim.finalResult, old = read(RECORD_KEY, 0), record = !debugUsed && result > old, st = sim.stats;
+    if (record) write(RECORD_KEY, Math.round(result));
     const water = result - sim.money + sim.debt;
     const lines = [
       `Resultado: ${eur(result)}, con ${eur(water)} de mejillón en el agua.`,
@@ -329,6 +337,6 @@ export class Hud {
       record ? '¡Récord nuevo! Hoy invitas tú.' : `Récord: ${eur(old)}.`,
       debugUsed ? 'Con el tiempo acelerado no se guarda récord.' : '',
     ];
-    return { title: rankFor(result), text: lines.filter(Boolean).join('\n'), options: [{ label: 'Otra campaña', detail: 'Obdulia ya no repite lo que sabes', closes: true, run: again }] };
+    return { title: rankFor(result), text: lines.filter(Boolean).join('\n'), options: [{ label: 'Otra campaña', detail: 'Vuelve a la portada', run: again }] };
   }
 }

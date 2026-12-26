@@ -2,7 +2,7 @@ import { CONFIG } from '../config';
 import { BOUNDS, shore, shoreNormal } from './coast';
 import { OPEN_SEA, exposure, front, schedule, type Storm, type Tide } from './events';
 import { PORTS, RAFTS, ZONES, pushOut, raftDistance, type PortDef } from './places';
-import { between, makeRng, type Rng } from './rng';
+import { between, makeRng, type Rng, type SavedRng } from './rng';
 
 // Reglas del juego. Nada de Three.js ni DOM: la usan igual el juego, los tests y los bots.
 
@@ -149,6 +149,13 @@ function handySpot(zone: number): number {
 }
 export const OWN_SPOTS = OWN_ZONES.map(handySpot);
 
+/** Lo que se guarda tal cual. */
+const PLAIN = ['seed', 'time', 'month', 'over', 'money', 'debt', 'rafts', 'jobs', 'cargo', 'moored', 'motor', 'bigHold', 'boat', 'stats', 'tides', 'storms', 'offer', 'contract', 'crane', 'crew', 'closed', 'log', 'sampled', 'freeSeed'] as const;
+export type SimState = Pick<Sim, (typeof PLAIN)[number]> & {
+  learned: JobKind[]; passed: boolean; ports: Omit<Port, 'def'>[]; random: number[]; events: SimEvent[];
+  hidden: [number, boolean, number, boolean, boolean, number, number];
+};
+
 export class Sim {
   time = 0;
   month = 0;
@@ -181,10 +188,10 @@ export class Sim {
   readonly log: { size: number; kg: number }[] = [];
   private belief = 0;
 
-  private rng: Rng;
-  private prices: Rng;
-  private chores: Rng;
-  private luck: Rng;
+  private rng: SavedRng;
+  private prices: SavedRng;
+  private chores: SavedRng;
+  private luck: SavedRng;
   private events: SimEvent[] = [];
   private wasAction = false;
   private cooldown = 0;
@@ -212,6 +219,38 @@ export class Sim {
     // sale del muelle proa a la ría
     const [nx, nz] = shoreNormal(this.boat.x, this.boat.z);
     if (nx || nz) this.boat.heading = Math.atan2(-nz, nx);
+  }
+
+  // --- guardar y seguir
+
+  /** Cómo estaba todo justo antes de la tarea en marcha. */
+  private before: string | null = null;
+
+  /** Estado completo, azar incluido. A media tarea, el de justo antes de empezarla. */
+  save(): SimState { return this.task && this.before ? JSON.parse(this.before) as SimState : this.state(); }
+
+  private state(): SimState {
+    const s = {} as Record<string, unknown>;
+    for (const k of PLAIN) s[k] = this[k];
+    return JSON.parse(JSON.stringify({
+      ...s, learned: [...this.learned], passed: this.passed === this.cargo,
+      ports: this.ports.map(({ factor, served }) => ({ factor, served })),
+      random: [this.rng.state, this.prices.state, this.chores.state, this.luck.state],
+      hidden: [this.belief, this.wasAction, this.cooldown, this.warned, this.touching, this.nextJob, this.jobId], events: this.events,
+    })) as SimState;
+  }
+
+  /** Partida que sigue exactamente donde se guardó. */
+  static load(saved: SimState): Sim {
+    const s = JSON.parse(JSON.stringify(saved)) as SimState, sim = new Sim(s.seed);
+    for (const k of PLAIN) (sim as unknown as Record<string, unknown>)[k] = s[k];
+    sim.learned = new Set(s.learned);
+    sim.passed = s.passed ? sim.cargo : null;
+    s.ports.forEach((p, i) => Object.assign(sim.ports[i], p));
+    [sim.rng.state, sim.prices.state, sim.chores.state, sim.luck.state] = s.random;
+    [sim.belief, sim.wasAction, sim.cooldown, sim.warned, sim.touching, sim.nextJob, sim.jobId] = s.hidden;
+    sim.events = s.events;
+    return sim;
   }
 
   // --- consultas
@@ -416,6 +455,7 @@ export class Sim {
       this.events.push({ type: 'holdFull' });
       return false;
     }
+    this.before = JSON.stringify(this.state());
     if (raft && kind === 'sow') {
       this.pay(this.seedPrice);
       this.freeSeed = Math.max(0, this.freeSeed - 1);

@@ -7,6 +7,8 @@ import { Keyboard } from './input';
 import { View, type Pose } from './render/scene';
 import { objective } from './sim/guide';
 import { Sim, type SimEvent } from './sim/sim';
+import { dropGame, loadGame, read, saveGame, write, type Loaded } from './store';
+import { eur } from './ui/format';
 import { Hud } from './ui/hud';
 import { holdMenu, jobMenu, portMenu, raftMenu, zoneName, type Menu, type Page } from './ui/menus';
 import { INTRO, SAY, type Line } from './ui/texts';
@@ -18,15 +20,16 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const STEP = CONFIG.time.step, CAPTION = 6, SEEN_KEY = 'bateas.obdulia';
 
 /** Lo que Obdulia ya ha explicado: se recuerda entre partidas. */
-const told = new Set<string>((() => {
-  try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[]; } catch { return []; }
-})());
-const saveTold = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...told])); } catch { /* modo privado */ } };
+const told = new Set<string>(read<string[]>(SEEN_KEY, []));
+const saveTold = () => write(SEEN_KEY, [...told]);
 
 const newSeed = () => Number(params.get('seed')) || Math.floor(Math.random() * 2 ** 31);
 const pose = (): Pose => ({ x: sim.boat.x, z: sim.boat.z, heading: sim.boat.heading });
 
-let sim = new Sim(newSeed());
+/** Portada: aún no se juega. */
+let cover = true;
+let stored: Loaded = loadGame();
+let sim = stored.kind === 'ok' ? stored.saved.sim : new Sim(newSeed());
 let prev = pose();
 let paused = false;
 let speedIndex = 0;
@@ -39,6 +42,8 @@ let lines: string[] = [];
 /** Lo que Obdulia dirá en cuanto sueltes la tarea: no te corta a media cuerda. */
 let later: [Line, string][] = [];
 let holdOpen = false;
+/** Página abierta por encima de lo que haya (confirmar, Caderno...). */
+let over: (() => Menu) | null = null;
 let page: Page = 'main';
 
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
@@ -49,7 +54,7 @@ document.getElementById('hud')!.addEventListener('click', (e) => {
 });
 document.getElementById('view')!.addEventListener('click', () => { if (intro !== null) skipIntro(); });
 
-const inMenu = () => ended || paused || holdOpen || (!!sim.moored && !sim.task);
+const inMenu = () => cover || !!over || ended || paused || holdOpen || (!!sim.moored && !sim.task);
 const waiting = () => intro !== null || lines.length > 0 || inMenu();
 
 function onKey(code: string) {
@@ -57,7 +62,7 @@ function onKey(code: string) {
     if (code === 'Space' || code === 'Enter' || code === 'Escape') skipIntro();
   } else if (lines.length) {
     if (code === 'Space' || code === 'Enter') nextLine();
-  } else if (code === 'KeyP' && !ended) togglePause();
+  } else if (code === 'KeyP' && !ended && !cover && !over) togglePause();
   else if (inMenu()) hud.menuKey(code === 'KeyB' && holdOpen ? 'Escape' : code);
   else if (code === 'KeyB' && !sim.task) { holdOpen = true; showMenu(); }
   else if (code === 'KeyT' && debug) {
@@ -101,7 +106,9 @@ let keep0 = true;
 function showMenu(keep = false) {
   const at = sim.moored;
   let menu: Menu | null = null;
-  if (ended) menu = hud.endMenu(sim, debugUsed, restart);
+  if (over) menu = over();
+  else if (cover) menu = coverMenu();
+  else if (ended) menu = endMenu;
   else if (paused) menu = pauseMenu();
   else if (holdOpen) menu = holdMenu(sim, () => { holdOpen = false; });
   else if (at && !sim.task) menu = at.kind === 'port' ? portMenu(sim, at.index, page, (p) => { page = p; keep0 = false; }) : at.kind === 'raft' ? raftMenu(sim, sim.rafts[at.index]) : jobMenu(sim, at.id);
@@ -112,17 +119,97 @@ function showMenu(keep = false) {
     else if (!lines.length) showMenu(keep0);
     sim.ignoreHeld();
     drain();
+    autosave();
   }, keep);
+}
+/** Abre una página encima, o la cierra con null. */
+function open(page: (() => Menu) | null) {
+  over = page;
+  keep0 = false;
 }
 const pauseMenu = (): Menu => ({
   title: 'Pausa',
   text: 'El mejillón también descansa.',
   options: [
-    { label: 'Seguir', detail: '', closes: true, run: togglePause },
-    { label: 'Empezar otra campaña', detail: 'Pierdes la actual', closes: true, run: restart },
-    { label: 'Repetir las explicaciones', detail: 'Campaña nueva, con el arranque y Obdulia desde el principio', closes: true, run: () => { told.clear(); saveTold(); restart(); } },
+    { label: 'Seguir', detail: '', run: togglePause },
+    { label: 'Repetir las explicaciones', detail: 'Obdulia te lo vuelve a contar todo según vaya saliendo', run: () => { told.clear(); saveTold(); hud.toast('Obdulia coge aire'); } },
+    { label: 'Guardar y salir a la portada', detail: 'Seguirás justo donde lo dejas', run: toCover },
   ],
+  esc: 0,
 });
+
+// --- portada y guardado
+
+function coverMenu(): Menu {
+  const s = stored, ok = s.kind === 'ok' ? s.saved.sim : null, options = [];
+  if (ok) options.push({ label: 'Continuar', detail: `Mes ${ok.month + 1} de ${CONFIG.time.months} · ${eur(ok.money - ok.debt)}`, run: resumeSaved });
+  options.push({ label: 'Nueva campaña', detail: ok ? 'Borra la que tienes a medias' : '18 meses, unos 15 minutos', run: () => (ok ? open(eraseMenu) : start()) });
+  return {
+    title: 'Bateas', cls: 'coverpage', esc: -1,
+    text: 'Tres bateas, un barco y dieciocho meses en la ría de Vigo.',
+    alert: s.kind === 'broken' ? 'La campaña guardada está dañada y no se puede abrir. Toca empezar otra.' : s.kind === 'old' ? 'La campaña guardada es de otra versión del juego y ya no se puede seguir. Toca empezar otra.' : undefined,
+    options,
+    foot: 'La campaña se guarda sola, pero sólo en este navegador. Mareas, precios y cierres son inventados: no sirve para saber si una zona está abierta.',
+  };
+}
+const eraseMenu = (): Menu => ({
+  title: '¿Borrar la campaña?',
+  text: 'Tienes una a medias. Si empiezas otra, esa se va al fondo y no vuelve.',
+  options: [
+    { label: 'No, la conservo', detail: '', run: () => open(null) },
+    { label: 'Sí, empezar otra', detail: '', run: start },
+  ],
+  esc: 0,
+});
+
+function autosave() {
+  if (cover || ended || intro !== null) return;
+  if (!saveGame(sim, { debugUsed, lines, reto: null }) && !warnedSave) {
+    warnedSave = true;
+    hud.toast('Este navegador no deja guardar la campaña', 'bad');
+  }
+}
+let warnedSave = false;
+
+function toCover() {
+  keep0 = false;
+  paused = false;
+  autosave();
+  stored = ended ? { kind: 'none' } : loadGame();
+  cover = true;
+  hud.setCover(true);
+  view.reset();
+}
+/** Prepara la mesa para una partida, nueva o guardada. */
+function play(next: Sim) {
+  sim = next;
+  prev = pose();
+  cover = paused = ended = debugUsed = holdOpen = false;
+  over = null;
+  page = 'main';
+  later = [];
+  lines = [];
+  speedIndex = 0;
+  hud.setCover(false);
+  hud.hush();
+  hud.closeMenu();
+  view.reset();
+}
+function resumeSaved() {
+  if (stored.kind !== 'ok') return;
+  const { extra } = stored.saved;
+  play(stored.saved.sim);
+  debugUsed = extra.debugUsed;
+  lines = extra.lines;
+  showLine();
+  if (!lines.length) resume();
+}
+function start() {
+  play(new Sim(newSeed()));
+  begin();
+}
+let endMenu: Menu;
+
 function togglePause() {
   paused = !paused;
   if (paused) showMenu();
@@ -130,20 +217,6 @@ function togglePause() {
     hud.closeMenu();
     resume();
   }
-}
-
-function restart() {
-  sim = new Sim(newSeed());
-  prev = pose();
-  paused = ended = debugUsed = holdOpen = false;
-  page = 'main';
-  later = [];
-  speedIndex = 0;
-  lines = [];
-  hud.hush();
-  hud.closeMenu();
-  view.reset();
-  begin();
 }
 
 function begin() {
@@ -158,7 +231,10 @@ function skipIntro() {
   hud.hush();
   startLine();
 }
-const startLine = () => tell('start', zoneName(sim.rafts[0].spot));
+const startLine = () => {
+  tell('start', zoneName(sim.rafts[0].spot));
+  autosave();
+};
 
 // --- sucesos de la simulación
 
@@ -169,12 +245,15 @@ function drain() {
     if (e.type === 'over') {
       ended = true;
       lines = [];
+      dropGame();
+      endMenu = hud.endMenu(sim, debugUsed, toCover);
       hud.hush();
       showMenu();
     }
   }
 }
 function explain(e: SimEvent) {
+  if (e.type === 'moored' || e.type === 'month') queueMicrotask(autosave);
   if (e.type === 'moored') {
     page = 'main';
     if (e.spot.kind === 'port') tell('port');
@@ -204,8 +283,11 @@ function explain(e: SimEvent) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !waiting()) togglePause();
+  if (!document.hidden) return;
+  autosave();
+  if (!waiting()) togglePause();
 });
+addEventListener('pagehide', autosave);
 
 // --- bucle
 
@@ -249,7 +331,8 @@ function frame(now: number) {
   const under = view.render(sim, shown, goal, dt, calm.matches);
   hud.update(sim, shown, goal, view.camera, dt, CONFIG.debug.speeds[speedIndex], debugUsed, under);
 }
-begin();
+hud.setCover(true);
+showMenu();
 requestAnimationFrame(frame);
 
 if (import.meta.env.DEV) Object.assign(window, { __sim: () => sim, __view: view });

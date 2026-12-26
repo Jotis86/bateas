@@ -6,7 +6,18 @@ import { eur, eurKg, months, plain, tons } from './format';
 // Contenido de los menús de amarre y de puerto. Sin DOM: sólo texto y acciones.
 
 export interface Option { label: string; detail: string; run?: () => void; /** Cierra el menú al elegirla. */ closes?: boolean }
-export interface Menu { title: string; text: string; options: Option[]; /** Franja de peligro bajo el texto. */ alert?: string; /** Opción marcada al abrir; si falta, la primera. */ start?: number }
+export interface Menu {
+  title: string; text: string; options: Option[];
+  /** Letra pequeña al pie. */
+  foot?: string;
+  /** Contenido propio entre el texto y las opciones. */
+  extra?: HTMLElement;
+  /** Clase del panel. */
+  cls?: string;
+  /** Opción de Escape: la última, o ninguna con -1. */
+  esc?: number;
+  /** Franja de peligro bajo el texto. */ alert?: string; /** Opción marcada al abrir; si falta, la primera. */ start?: number;
+}
 
 export const zoneName = (spot: number) => ZONES[RAFTS[spot].zone].name;
 export const TASK: Record<TaskKind, string> = { sow: 'Sembrar', split: 'Desdoblar', harvest: 'Cosechar', sample: 'Tomar muestra', reinforce: 'Reforzar', collect: 'Sacar cría' };

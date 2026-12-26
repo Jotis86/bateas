@@ -78,6 +78,11 @@ h1,h2,p{margin:0}
 .lb.own{background:#ffe3d3;border:2px solid #d8662f}
 .lb.own.go{background:#b94f1e;border-color:#b94f1e;color:#fff}
 small{font-size:13px;color:#3c5960}
+.cover #hud>:not(#modal):not(#toast),.cover #labels{display:none!important}
+#modal.coverpage{background:none;justify-items:start;padding:24px clamp(16px,6vw,90px)}
+#modal.coverpage>div{width:min(420px,100%)}
+#modal.coverpage h1{font-size:64px;letter-spacing:-.02em}
+.foot{line-height:1.4}
 @media(max-width:760px){
 #top{left:8px;top:8px;width:150px;padding:8px 10px}#money{font-size:22px}
 #side{left:8px;top:142px;width:150px}#goal{padding:8px 10px;font-size:14px}
