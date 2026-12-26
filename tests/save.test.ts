@@ -103,7 +103,7 @@ it('la versión de las reglas corresponde a las reglas', () => {
     {
       "config": 4202963760,
       "game": "65601.60",
-      "rules": 2,
+      "rules": 3,
     }
   `);
 });

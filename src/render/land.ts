@@ -144,7 +144,7 @@ export function makeLand(lite: boolean): Land {
       slope.color.setRGB(r, v, b);
       meadow.color.copy(MEADOW).multiply(slope.color);
       towns.update(air.t.value, eye, calm, level);
-      marks.update(boat);
+      marks.update();
     },
   };
 }

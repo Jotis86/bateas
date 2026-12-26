@@ -78,7 +78,7 @@ Posiciones consultadas el 26-12-2026 en OpenStreetMap (© colaboradores de OpenS
 - Las iglesias, la fortaleza, la capilla, los astilleros y el faro son formas genéricas, no maquetas fieles.
 - Los viaductos se dibujan unas tres veces más largos y mucho más altos de la cuenta, para que asomen sobre los tejados. El número de pilares del de Pontevedra es inventado.
 - El faro de Cíes va en el punto más alto a menos de 500 m de su posición, porque el relieve no es el real.
-- **San Simón es sólo un dibujo.** No está en la costa simplificada, así que en las reglas del juego sigue siendo agua: no se choca con ella y se vuelve transparente al acercarse.
+- **San Simón es maciza, pero simplificada.** No está en la costa del juego, así que va aparte: las dos islas y el puente son un solo bloque, y por debajo del puente no se pasa. Está corrida unos 200 m al sureste para que quepa el barco por los dos lados.
 - El pueblo pegado al muelle de Moaña está en Tirán, donde el juego tiene el puerto; el centro de Moaña queda más al fondo, en su sitio.
 
 ## La ría viva

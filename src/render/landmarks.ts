@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { X, Y, shore, shoreNormal } from '../sim/coast';
-import { box, fuse, painted, smooth, tint, tube } from './kit';
+import { box, fuse, painted, tint, tube } from './kit';
+import { ISLE } from '../sim/places';
 import { SITES, coastline } from './plan';
 import { SHELF, surface } from './relief';
 import { air } from './sea';
@@ -125,7 +126,7 @@ function fortress(): Parts {
 }
 
 /** Todo lo fijo que da nombre a un sitio, fundido por zonas para que se descarte lo que no se ve. */
-export function makeLandmarks(): { group: T.Group; update(boat: { x: number; z: number }): void } {
+export function makeLandmarks(): { group: T.Group; update(): void } {
   const group = new T.Group(), S = SITES, mat = painted();
   const add = (list: Parts) => { const m = new T.Mesh(fuse(list), mat); m.castShadow = true; m.receiveShadow = true; group.add(m); };
   const at = (p: { x: number; z: number }, parts: Parts, r: number, rot = seaward(p.x, p.z)) => plant(parts, p.x, p.z, rot, r);
@@ -172,25 +173,19 @@ export function makeLandmarks(): { group: T.Group; update(boat: { x: number; z: 
   lamp.position.set(fx + 0.022, surface(fx, fz) + 0.2, fz - 0.009);
   group.add(lamp);
 
-  // Illa de San Simón y Santo Antón: están en agua navegable y no chocan, así que se desvanecen al acercarse
-  const isle: Parts = [], A = { x: X(-8.6286), z: Y(42.3075) }, B = { x: X(-8.6296), z: Y(42.3095) };
+  // Illa de San Simón y Santo Antón: macizas también en las reglas (`ISLE`)
+  const isle: Parts = [], A = { x: ISLE.x, z: ISLE.z }, B = { x: ISLE.x2, z: ISLE.z2 };
   const rock = (r: number, k: number, o: { x: number; z: number }) => [tint(new T.CylinderGeometry(r, r * 1.06, 0.05, 11).scale(k, 1, 1), STONE, o.x, 0.005, o.z, 0, 1.92, 0), tint(new T.CylinderGeometry(r * 0.9, r * 0.97, 0.018, 11).scale(k, 1, 1), '#7ba765', o.x, 0.036, o.z, 0, 1.92, 0)];
   isle.push(...rock(0.06, 1.75, A), ...rock(0.042, 1.45, B), box(0.2, 0.007, 0.014, STONE, (A.x + B.x) / 2, 0.042, (A.z + B.z) / 2, 0, 1.92, 0));
   for (const f of [0.4, 0.5, 0.6]) isle.push(box(0.01, 0.05, 0.016, DARK, A.x + (B.x - A.x) * f, 0.016, A.z + (B.z - A.z) * f, 0, 1.92, 0));
   const hut = (x: number, z: number, w: number, d: number, h: number) => isle.push(box(w, h, d, WHITE, 0, h / 2, 0).rotateY(1.92).translate(x, 0.044, z), gable(w * 1.06, 0.018, d * 1.14, TILE, 0, h, 0).rotateY(1.92).translate(x, 0.044, z));
   hut(A.x + 0.012, A.z + 0.035, 0.07, 0.034, 0.035); hut(A.x - 0.005, A.z - 0.045, 0.06, 0.032, 0.04); hut(B.x, B.z, 0.05, 0.03, 0.03);
   for (const [i, [o, a, b]] of ([[A, 0.03, 0.075], [A, -0.03, 0.05], [A, 0.035, -0.01], [A, -0.035, 0.0], [A, 0.02, -0.078], [B, 0.028, 0.02], [B, -0.025, -0.02], [B, 0.01, -0.045]] as const).entries()) isle.push(tint(new T.IcosahedronGeometry(0.018 + 0.004 * (i % 3), 0), i % 2 ? '#426f49' : '#4d7f52', o.x + a, 0.07, o.z + b), tube(0.003, 0.03, '#6b5138', o.x + a, 0.05, o.z + b, 0, 0, 4));
-  const ghost = painted({ transparent: true }), island = new T.Mesh(fuse(isle), ghost);
-  island.castShadow = true;
-  group.add(island);
+  add(isle);
 
   return {
     group,
-    update(boat) {
-      const ux = B.x - A.x, uz = B.z - A.z, f = Math.min(1, Math.max(0, ((boat.x - A.x) * ux + (boat.z - A.z) * uz) / (ux * ux + uz * uz)));
-      const k = smooth(0.22, 0.6, Math.hypot(A.x + ux * f - boat.x, A.z + uz * f - boat.z));
-      ghost.opacity = 0.12 + 0.88 * k;
-      ghost.depthWrite = k > 0.95;
+    update() {
       (lamp.material as T.MeshBasicMaterial).opacity = air.lamps.value;
     },
   };

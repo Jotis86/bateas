@@ -1015,7 +1015,7 @@ export class Sim {
     };
     for (let i = 0; i < 4; i++) {
       const n = pushOut(b, B.radius);
-      if (n) stop(n[0], n[1], false);
+      if (n) stop(...n);
       const d = shore(b.x, b.z);
       if (d < B.radius) {
         const [nx, nz] = shoreNormal(b.x, b.z);

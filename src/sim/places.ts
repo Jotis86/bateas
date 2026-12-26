@@ -56,7 +56,17 @@ function rectDistance(x: number, z: number, cx: number, cz: number, rot: number,
 }
 
 /** El conjunto de bateas de un polígono es macizo: el barco resbala por el borde y no se mete dentro. */
-const solid = ZONES.map((d) => ({ d, hw: ((d.nx - 1) / 2) * RAFT_GAP + RAFT.hw, hh: ((d.nz - 1) / 2) * RAFT_GAP + RAFT.hh }));
+const solid: { d: { x: number; z: number; rot: number }; hw: number; hh: number; rock?: true }[] = ZONES.map((d) => ({ d, hw: ((d.nx - 1) / 2) * RAFT_GAP + RAFT.hw, hh: ((d.nz - 1) / 2) * RAFT_GAP + RAFT.hh }));
+
+/** San Simón y Santo Antón, con su puente: no salen en la costa simplificada, así que van aparte, como un solo bloque. */
+// Se corren lo justo ([este, sur]) para que se pueda pasar por los dos lados, como algunos polígonos.
+const EAST = 0.12, SOUTH = 0.15;
+export const ISLE = { x: X(-8.6286) + EAST, z: Y(42.3075) + SOUTH, x2: X(-8.6296) + EAST, z2: Y(42.3095) + SOUTH, rot: 1.92 };
+{
+  // de punta a punta: 0,111 más allá del centro de San Simón y 0,065 del de Santo Antón, como el dibujo
+  const l = Math.hypot(ISLE.x2 - ISLE.x, ISLE.z2 - ISLE.z), off = (0.065 - 0.111) / 2, c = Math.cos(ISLE.rot), s = Math.sin(ISLE.rot);
+  solid.push({ d: { x: (ISLE.x + ISLE.x2) / 2 + off * c, z: (ISLE.z + ISLE.z2) / 2 - off * s, rot: ISLE.rot }, hw: (l + 0.111 + 0.065) / 2, hh: 0.064, rock: true });
+}
 
 export function solidDistance(x: number, z: number): number {
   let m = Infinity;
@@ -92,10 +102,10 @@ export const cellAt = (x: number, z: number) =>
   }
 }
 
-/** Saca un punto a `radius` de los polígonos. Devuelve la normal del último empujón. */
-export function pushOut(p: { x: number; z: number }, radius: number): [number, number] | null {
-  let normal: [number, number] | null = null;
-  for (const { d, hw, hh } of solid) {
+/** Saca un punto a `radius` de los polígonos y de San Simón. Devuelve la normal del último empujón y si fue contra roca. */
+export function pushOut(p: { x: number; z: number }, radius: number): [number, number, boolean] | null {
+  let normal: [number, number, boolean] | null = null;
+  for (const { d, hw, hh, rock } of solid) {
     if (Math.abs(p.x - d.x) + Math.abs(p.z - d.z) > 3) continue;
     const c = Math.cos(d.rot), s = Math.sin(d.rot), dx = p.x - d.x, dz = p.z - d.z;
     const u = dx * c - dz * s, v = dx * s + dz * c;
@@ -108,7 +118,7 @@ export function pushOut(p: { x: number; z: number }, radius: number): [number, n
       [nu, nv, l] = gu < gv ? [Math.sign(u) || 1, 0, gu] : [0, Math.sign(v) || 1, gv];
       depth = radius + l;
     }
-    normal = [nu * c + nv * s, -nu * s + nv * c];
+    normal = [nu * c + nv * s, -nu * s + nv * c, !!rock];
     p.x += normal[0] * depth;
     p.z += normal[1] * depth;
   }

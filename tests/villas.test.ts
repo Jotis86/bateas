@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { X, Y, shore } from '../src/sim/coast';
-import { PORTS, open, cellAt } from '../src/sim/places';
+import { ISLE, PORTS, open, cellAt } from '../src/sim/places';
 import { BLOCK, SITES, TOWNS, ceiling, makePlan, reach } from '../src/render/plan';
 import { LIGHTHOUSE } from '../src/render/landmarks';
 import { surface } from '../src/render/relief';
@@ -45,8 +45,8 @@ describe('villas', () => {
     for (const s of Object.values(SITES)) expect(shore(s.x, s.z)).toBeLessThan(-0.1);
     expect(shore(...LIGHTHOUSE)).toBeLessThan(-0.05);
     expect(Math.hypot(LIGHTHOUSE[0] - X(-8.9149), LIGHTHOUSE[1] - Y(42.2141))).toBeLessThan(0.5);
-    // San Simón sólo es dibujo: su sitio sigue siendo agua navegable
-    expect(open[cellAt(X(-8.6286), Y(42.3075))]).toBe(1);
+    // San Simón es maciza; que se rodea lo comprueba nav.test.ts
+    expect(open[cellAt(ISLE.x, ISLE.z)]).toBe(0);
   });
   it('el plano no cambia de una partida a otra', () => {
     expect(makePlan()).toEqual({ houses, trees });

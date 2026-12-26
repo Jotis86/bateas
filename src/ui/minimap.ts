@@ -1,5 +1,5 @@
 import { RINGS } from '../sim/coast';
-import { PORTS, RAFTS, ZONES } from '../sim/places';
+import { ISLE, PORTS, RAFTS, ZONES } from '../sim/places';
 import type { Sim } from '../sim/sim';
 import type { Pose } from '../render/scene';
 
@@ -25,6 +25,14 @@ export class Minimap {
       for (const [x, z] of ring) g.lineTo(...this.at(x, z));
       g.fill();
     }
+    // San Simón, algo más gorda de lo que es para que se vea
+    g.strokeStyle = '#a9c795';
+    g.lineWidth = 0.24 * this.k;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(...this.at(ISLE.x, ISLE.z));
+    g.lineTo(...this.at(ISLE.x2, ISLE.z2));
+    g.stroke();
     g.fillStyle = '#ffffff40';
     for (const z of ZONES) {
       g.save();
